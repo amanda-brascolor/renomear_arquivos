@@ -1,3 +1,25 @@
+# Projeto de Renomeacao de Arquivos Brascolor
+
+## Diagnostico local de candidatos a codigos em PDFs (implementado)
+
+O modulo leitura_codigo.py analisa a pasta amostra/arquivos_pdf sem alterar os PDFs e ignora _ESPELHO. Ele executa extracao textual por pagina com pdfplumber e leitura visual de forma independente, renderizando em memoria com pypdfium2 e pre-processando variantes com Pillow. A decodificacao tenta pyzbar com ZBar quando disponivel e usa zxing-cpp como alternativa compativel com Windows. PyMuPDF nao participa do caminho de execucao; esta apenas em requirements-dev.txt para fixtures sinteticas.
+
+Os resultados sao consolidados em CSV, com uma linha por candidato e campos de auditoria da validacao. A camada independente em validacao_codigos.py valida arrecadacao 48/44, boleto bancario 47/44, chaves DFe de modelos suportados e BR Code Pix; tambem identifica numeros de controle rotulados e preserva QR/formatos desconhecidos. A normalizacao de validacao aceita somente digitos e separadores de apresentacao conhecidos; o valor original permanece disponivel. DV invalido nunca e corrigido nem descartado. QR Pix e URLs nao Pix sao analisados localmente, sem requisicoes externas. O CSV pode conter codigos e payloads completos e deve ser tratado como dado sensivel.
+
+A validade estrutural nao confirma existencia, titularidade, vigencia ou pagamento. Um documento sem candidato recebe LEITURA_INCONCLUSIVA, salvo quando o texto identifica explicitamente categorias administrativas nao financeiras; ausencia de leitura, por si so, nao prova ausencia de codigo. A classificacao do documento distingue codigo identificado, outro identificador, formato desconhecido, ausencia observada com evidencia documental e leitura inconclusiva. Tipos diferentes de identificadores coexistem; o numero de controle explicitamente rotulado nao compete com a linha de boleto.
+
+Dependencias de execucao fixadas: pdfplumber 0.11.11 (MIT), Pillow 13.0.0 (HPND), pypdfium2 5.15.2 (Apache-2.0/BSD-3-Clause; PDFium BSD), pyzbar 0.1.9 (MIT; requer ZBar nativo LGPL-2.1-or-later) e zxing-cpp 3.2.1 (Apache-2.0). PyMuPDF 1.28.2 (AGPL-3.0-or-later ou comercial) e dependencia exclusiva de desenvolvimento. O ambiente local usa Python 3.15.2; a versao minima ainda nao foi definida.
+
+Instalacao e execucao: python -m pip install -r requirements.txt e python leitura_codigo.py. Use --pasta e --saida para outros caminhos. O CSV registra codigos completos, candidatos e payloads QR; mantenha-o em local controlado e nao o compartilhe em logs. Testes: python -m pip install -r requirements-dev.txt e python -m unittest discover -s tests -v.
+
+> A documentacao conceitual abaixo registra o escopo futuro; o estado efetivamente implementado esta descrito acima.
+
+---
+
+> A documenta??o conceitual abaixo registra o escopo futuro do projeto; o estado efetivamente implementado nesta etapa est? descrito acima.
+
+---
+
 # Projeto de Renomeação de Arquivos Brascolor
 
 ![Status](https://img.shields.io/badge/status-em%20desenvolvimento-yellow)
@@ -602,3 +624,27 @@ documentação e a implementação completas.
     identificação distinta para cobrança e comprovante.
 -   Documentos internacionais e associações sem segurança suficiente
     devem ser encaminhados para tratamento humano.
+
+## Resultados do reprocessamento da amostra local
+
+74 PDFs financeiros foram processados (mais _ESPELHO ignorado) em 251,03 segundos.
+
+| Metrica | Resultado |
+|---|---:|
+| Documentos com algum candidato | 50 |
+| Candidatos textuais | 46 |
+| Candidatos visuais | 38 |
+| Candidatos confirmados pelas duas estrategias | 0 |
+| Candidatos com formato reconhecido | 19 |
+| Formatos desconhecidos preservados | 65 |
+| Candidatos com validacao pendente | 84 |
+| Documentos ambiguos | 32 |
+| Documentos sem candidato | 24 |
+| Candidatos invalidos | 0 |
+| Erros de processamento | 0 |
+
+As metricas de candidatos contam ocorrencias, nao documentos unicos. Os 50 documentos com candidatos se dividiram em 32 ambiguos, 9 com um candidato de formato reconhecido e 9 com candidato desconhecido. Nenhum candidato foi validado. O diagnostico anterior registrava 39 documentos com candidato unico, 29 sem candidato e 6 com formato nao contemplado, zero ambiguidades e zero erros. A cobertura aparente aumentou, mas a ambiguidade impede concluir que a precisao aumentou. Nenhuma associacao entre documentos foi inferida.
+
+Nos seis comprovantes de INSS, o texto trouxe uma sequencia de 48 digitos em cada PDF; todas foram preservadas como formato desconhecido e validacao pendente. Em documentos de cobranca da amostra sem texto extraivel, seis codigos visuais de 44 digitos foram reconhecidos como ITF; isso nao confirma associacao com os comprovantes. Outros identificadores visuais tambem foram preservados como desconhecidos. O leiaute de arrecadacao precisa de investigacao antes de implementar validadores.
+
+O CSV detalhado foi gerado em diretorio temporario local durante o reprocessamento e removido apos consolidacao, por conter codigos financeiros reais.
