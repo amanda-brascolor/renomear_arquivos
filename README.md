@@ -12,11 +12,19 @@ Dependencias de execucao fixadas: pdfplumber 0.11.11 (MIT), Pillow 13.0.0 (HPND)
 
 Instalacao e execucao: python -m pip install -r requirements.txt e python leitura_codigo.py. Use --pasta e --saida para outros caminhos. O CSV registra codigos completos, candidatos e payloads QR; mantenha-o em local controlado e nao o compartilhe em logs. Testes: python -m pip install -r requirements-dev.txt e python -m unittest discover -s tests -v.
 
+## OCR local e inventario documental (implementado, em investigacao)
+
+Paginas sem texto digital (menos de 20 caracteres extraidos pelo pdfplumber) sao lidas por OCR local com Tesseract 5.4.0 (Apache-2.0) e o modelo de portugues `por` do repositorio tessdata_fast (Apache-2.0). As paginas sao renderizadas em memoria com pypdfium2 a 300 dpi e enviadas ao `tesseract.exe` por stdin, sem gravar imagens em disco e sem servicos externos. O Tesseract nao e um pacote Python: e um programa instalado no Windows (por exemplo, `winget install --id UB-Mannheim.TesseractOCR --exact`), com o arquivo `por.traineddata` copiado para a pasta `tessdata`. O caminho padrao e `%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe`; outro caminho pode ser informado por `--tesseract` ou pela variavel `TESSERACT_CMD`.
+
+- `avaliacao_ocr.py`: mede a qualidade do OCR por pagina (confianca e, quando ha texto digital, acerto por palavra). Resultado em `relatorio_avaliacao_ocr.md`.
+- `experimento_ocr.py`: compara configuracoes do Tesseract (dpi, modo de segmentacao, binarizacao). Nenhuma superou a configuracao padrao (300 dpi, `--psm 3`).
+- `inventario_documental.py`: registra, por PDF, origem do texto, qualidade do OCR, codigos encontrados pelo modulo existente, expressoes e linhas descritivas; le subpastas, registra caminho relativo, lote e SHA-256 e processa uma unica vez copias identicas. Nao classifica, nao associa documentos e nao usa o `_ESPELHO`. Resultado em `relatorio_inventario_documental.md`.
+
+Faixas preliminares de confianca do OCR (pior pagina do documento): 90 ou mais, utilizavel; de 85 a 90, conferir os campos decisivos; abaixo de 85, nao confiavel.
+
+Execucao: `python inventario_documental.py --pasta amostra --saida diagnostico_inventario_documental_ampliado.csv`. Os CSVs `diagnostico_*.csv` e as pastas `textos_extraidos/` e `textos_ocr/` contem dados sensiveis e sao ignorados pelo Git.
+
 > A documentacao conceitual abaixo registra o escopo futuro; o estado efetivamente implementado esta descrito acima.
-
----
-
-> A documenta??o conceitual abaixo registra o escopo futuro do projeto; o estado efetivamente implementado nesta etapa est? descrito acima.
 
 ---
 
@@ -25,7 +33,7 @@ Instalacao e execucao: python -m pip install -r requirements.txt e python leitur
 ![Status](https://img.shields.io/badge/status-em%20desenvolvimento-yellow)
 ![Linguagem](https://img.shields.io/badge/Python-em%20desenvolvimento-blue)
 ![Documentos](https://img.shields.io/badge/entrada-PDF-red)
-![OCR](https://img.shields.io/badge/OCR-a%20definir-lightgrey)
+![OCR](https://img.shields.io/badge/OCR-Tesseract%20local%20(em%20avalia%C3%A7%C3%A3o)-lightgrey)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-a%20definir-lightgrey)
 
 Automação para identificar, associar e renomear arquivos PDF
@@ -205,25 +213,31 @@ flowchart TD
                           de leitura de PDF no    
                           código já apresentado   
 
-  PyMuPDF (`fitz`)        Extração/renderização   A confirmar na
-                          de páginas para leitura implementação
-                          visual                  
+  `pypdfium2`             Renderização de         Utilizado
+                          páginas para leitura    
+                          visual e OCR            
 
-  Tesseract               OCR, conforme fluxo     A confirmar na
-                          técnico discutido       implementação
+  PyMuPDF (`fitz`)        Geração de fixtures de  Somente desenvolvimento;
+                          teste                   proibido na execução
+                                                  (AGPL-3.0)
 
-  `pyzbar` / ZBar         Leitura de códigos de   Proposta técnica; não
-                          barras em imagens       confirmada como
-                                                  implementada
+  Tesseract 5.4.0         OCR local de páginas    Avaliado na amostra;
+                          sem texto digital       usado no inventário
+
+  `zxing-cpp`             Leitura de códigos de   Utilizado
+                          barras e QR em imagens  
+
+  `pyzbar` / ZBar         Leitura de códigos de   Opcional; usado quando
+                          barras em imagens       a DLL ZBar existe
 
   Regex (`re`)            Identificação e         Previsto
                           validação de padrões    
                           textuais                
 
-  LLM                     Apoio a novas           Integração e fornecedor
-                          tentativas de extração  a definir
-                          em casos não resolvidos 
-                          por regras              
+  LLM                     Apoio a novas           Não adotado: o
+                          tentativas de extração  processamento deve ser
+                          em casos não resolvidos local, sem serviços ou
+                          por regras              modelos externos
                           convencionais           
   -----------------------------------------------------------------------
 
@@ -233,7 +247,14 @@ bibliotecas estejam instaladas ou integradas ao projeto.
 
 ### Dependências definitivas
 
-`[PREENCHER AQUI: confirmar versões e dependências efetivamente utilizadas no projeto.]`
+Execução (`requirements.txt`): `pdfplumber==0.11.11`, `Pillow==13.0.0`,
+`pypdfium2==5.15.2`, `pyzbar==0.1.9`, `zxing-cpp==3.2.1`.
+
+Desenvolvimento (`requirements-dev.txt`): o conteúdo de `requirements.txt`
+mais `PyMuPDF==1.28.2`, somente para gerar fixtures de teste.
+
+Programa externo: Tesseract OCR 5.4.0 com o modelo `por` (não é pacote
+Python; ver seção 5).
 
 ------------------------------------------------------------------------
 
@@ -242,17 +263,22 @@ bibliotecas estejam instaladas ou integradas ao projeto.
 Os pré-requisitos confirmados ou esperados para o ambiente de
 desenvolvimento são:
 
--   Python instalado. Versão mínima: `[PREENCHER AQUI]`.
+-   Python instalado. Versão usada no desenvolvimento: 3.15.2. Versão
+    mínima: `[PREENCHER AQUI]`.
 -   Acesso aos arquivos PDF de entrada e ao `_ESPELHO`.
 -   Ambiente Windows, conforme o caminho local utilizado no protótipo
     (`C:\rename_file`).
--   Dependências Python listadas em um arquivo `requirements.txt`:
-    `[PREENCHER AQUI: criar ou informar o arquivo]`.
+-   Dependências Python listadas em `requirements.txt` (execução) e
+    `requirements-dev.txt` (testes).
 
-Dependências externas de OCR e leitura de código de barras, caso
-adotadas:
+Dependências externas de OCR e leitura de código de barras:
 
--   Tesseract OCR: instalação e versão `[PREENCHER AQUI]`.
+-   Tesseract OCR 5.4.0 (UB Mannheim), instalado com
+    `winget install --id UB-Mannheim.TesseractOCR --exact`, e o modelo
+    `por.traineddata` do repositório `tesseract-ocr/tessdata_fast`
+    copiado para a pasta `tessdata` da instalação. Caminho padrão:
+    `%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe`
+    (configurável por `--tesseract` ou `TESSERACT_CMD`).
 -   ZBar, caso seja utilizado `pyzbar`: instalação e versão
     `[PREENCHER AQUI]`.
 
@@ -267,8 +293,8 @@ adotadas:
 ### 6.1. Clonar o repositório
 
 ``` bash
-git clone [PREENCHER AQUI: URL_DO_REPOSITORIO]
-cd [PREENCHER AQUI: NOME_DA_PASTA]
+git clone https://github.com/amanda-brascolor/renomear_arquivos.git
+cd renomear_arquivos
 ```
 
 ### 6.2. Criar e ativar o ambiente virtual
@@ -329,16 +355,14 @@ um `.env.example` sem segredos.
 
 ### 6.5. Integrações externas
 
-Se houver integração com um LLM, preencher:
+Nenhuma. Por se tratar de documentos financeiros e pessoais, o
+processamento é exclusivamente local: não são usados OCR em nuvem, APIs
+de terceiros para processar PDFs nem modelos de linguagem externos para
+interpretar documentos. A validação de QR Codes e URLs também é local,
+sem acessar os endereços.
 
-``` env
-LLM_PROVIDER=[PREENCHER AQUI]
-LLM_API_KEY=[PREENCHER AQUI]
-LLM_MODEL=[PREENCHER AQUI]
-```
-
-Essas variáveis são apenas marcadores para uma eventual integração. O
-provedor, o modelo e a configuração ainda não foram definidos.
+A única variável opcional é `TESSERACT_CMD`, com o caminho do
+`tesseract.exe` quando ele não estiver no local padrão.
 
 ------------------------------------------------------------------------
 
@@ -492,12 +516,14 @@ projeto-renomeacao-brascolor/
 
 ## 9. Testes
 
-A suíte de testes automatizados ainda não foi informada.
+A suíte usa `unittest`, da biblioteca padrão. Os testes de leitura
+geram fixtures com PyMuPDF, por isso instale antes `requirements-dev.txt`.
 
 Comandos:
 
-``` bash
-# [PREENCHER AQUI: comando oficial para executar os testes]
+``` powershell
+python -m pip install -r requirements-dev.txt
+python -m unittest discover -s tests -v
 ```
 
 ### Cenários que devem ser cobertos
@@ -590,17 +616,19 @@ documentação e a implementação completas.
 
   Critérios completos de validação    `[PREENCHER AQUI]`
 
-  Versão mínima do Python             `[PREENCHER AQUI]`
+  Versão mínima do Python             `[PREENCHER AQUI]` (desenvolvido
+                                      em 3.15.2)
 
-  Dependências e versões definitivas  `[PREENCHER AQUI]`
+  Dependências e versões definitivas  Ver seção 4
 
   Configuração de pastas              `[PREENCHER AQUI]`
 
   Comando oficial de execução         `[PREENCHER AQUI]`
 
-  Comando e framework de testes       `[PREENCHER AQUI]`
+  Comando e framework de testes       `unittest`:
+                                      `python -m unittest discover -s tests`
 
-  URL do repositório                  `[PREENCHER AQUI]`
+  URL do repositório                  https://github.com/amanda-brascolor/renomear_arquivos
 
   Licença                             `[PREENCHER AQUI]`
   -----------------------------------------------------------------------
@@ -626,6 +654,10 @@ documentação e a implementação completas.
     devem ser encaminhados para tratamento humano.
 
 ## Resultados do reprocessamento da amostra local
+
+> Registro histórico, anterior à implementação dos validadores. Resultados
+> mais recentes: `relatorio_correcao_pix.md`, `relatorio_avaliacao_ocr.md` e
+> `relatorio_inventario_documental.md`.
 
 74 PDFs financeiros foram processados (mais _ESPELHO ignorado) em 251,03 segundos.
 
