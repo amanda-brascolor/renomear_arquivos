@@ -1,7 +1,7 @@
 # Relatório — Classificação documental (etapa 3)
 
 Data: 08/12/2026
-Versão das regras: `2026-12-08.3`
+Versão das regras: `2026-12-08.4`
 Módulo: `classificacao_documental.py` · Execução: `classificar_amostra.py` · Cache de textos: `cache_textos.py`
 Saída interna (fora do Git): `diagnostico_classificacao_documental.csv`
 
@@ -21,8 +21,10 @@ Classificar cada documento da amostra ampliada em um dos 11 tipos aprovados (`re
 6. Recibo de 13º → sempre `REVISAO_MANUAL` (`REGRA_13_SEM_EXEMPLOS_VALIDADOS`): não há exemplo real nas amostras.
 7. OCR com qualidade não confiável → tipo sugerido registrado, estado `REVISAO_MANUAL` (`OCR_NAO_CONFIAVEL`). Prioriza precisão sobre volume.
 8. **"Confirmação de agendamento" nunca é comprovante** → `REVISAO_MANUAL` (`AGENDAMENTO_NAO_COMPROVA_PAGAMENTO`). Esses documentos dizem que o comprovante "poderá ser emitido após o débito"; não provam pagamento.
-9. Precedência única: em "comprovante de transação bancária", a assinatura de boleto prevalece sobre menções genéricas a TED/transferência no rodapé.
-10. Código de pagamento ausente em tipo que deveria tê-lo gera **alerta** (`SEM_CODIGO_PAGAMENTO_VALIDO`), sem mudar o estado; validade estrutural não prova o tipo nem o pagamento.
+9. Precedência em "comprovante de transação bancária": a assinatura de boleto prevalece sobre menções genéricas a TED/transferência no rodapé.
+10. **PDF composto com boleto: o boleto é o documento principal** (decisão de 08/12/2026). Quando o arquivo traz boleto junto de nota fiscal, fatura, RPA ou documento administrativo, o tipo é `BOLETO_COBRANCA`, as assinaturas dos anexos ficam como evidência (`anexo …`), os tipos encontrados continuam em `tipos_candidatos` e o alerta `ARQUIVO_COMPOSTO:<anexos>` é gravado. Boleto junto de comprovante continua em conflito.
+11. **Conta de consumo** (água, luz, telefone e gás) é subtipo `CONTA_CONSUMO` de comprovante de pagamento de boleto, não tipo próprio (decisão de 08/12/2026).
+12. Código de pagamento ausente em tipo que deveria tê-lo gera **alerta** (`SEM_CODIGO_PAGAMENTO_VALIDO`), sem mudar o estado; validade estrutural não prova o tipo nem o pagamento.
 
 Cada decisão grava as evidências no formato `regra: trecho` e a versão das regras.
 
@@ -40,15 +42,17 @@ Cada decisão grava as evidências no formato `regra: trecho` e a versão das re
 
 | Estado | Docs | % |
 |---|---:|---:|
-| `IDENTIFICADO` | 758 | 72,3 |
-| `REVISAO_MANUAL` | 160 | 15,3 |
-| `INCONCLUSIVO` | 130 | 12,4 |
+| `IDENTIFICADO` | 768 | 73,3 |
+| `REVISAO_MANUAL` | 153 | 14,6 |
+| `INCONCLUSIVO` | 127 | 12,1 |
+
+Na versão `.3`: 758 / 160 / 130.
 
 | Tipo | Identificado | Revisão manual |
 |---|---:|---:|
-| Comprovante de pagamento de boleto | 330 | 0 |
+| Comprovante de pagamento de boleto | 333 | 0 |
 | Comprovante de transferência | 153 | 1 |
-| Boleto de cobrança | 140 | 74 |
+| Boleto de cobrança | 147 | 76 |
 | Nota fiscal | 64 | 48 |
 | Recibo de pagamento a autônomo | 20 | 0 |
 | Aviso e recibo de férias | 17 | 0 |
@@ -57,19 +61,19 @@ Cada decisão grava as evidências no formato `regra: trecho` e a versão das re
 | Administrativo interno | 4 | 7 |
 | Fatura | 3 | 3 |
 | Recibo de 13º salário | 0 | 0 |
-| Não identificado | — | 22 (+130 inconclusivos) |
+| Não identificado | — | 13 (+127 inconclusivos) |
 
-Subtipos: nota fiscal — NF-e 45, NFS-e 47, CT-e 5, combinações conflitantes 15; boleto — DDA 52; arrecadação — DARF 8, DAE estadual 5, FGTS Digital 3; administrativo — relação de folha 5, cheque 4, orçamento 1, adiantamento de viagem 1.
+Subtipos: comprovante de boleto — conta de consumo 3; nota fiscal — NF-e 45, NFS-e 47, CT-e 5, combinações conflitantes 15; boleto — DDA 52; arrecadação — DARF 8, DAE estadual 5, FGTS Digital 3; administrativo — relação de folha 5, cheque 4, orçamento 1, adiantamento de viagem 1.
 
 Finalidades dos 154 comprovantes de transferência: não informada (Pix) 76, fornecedor 39, férias 17, pensão alimentícia 7, outra 5, entre contas 4, 13º 3, adiantamento de salário 2, conflito 1.
 
-Motivos de `REVISAO_MANUAL` (um documento pode ter mais de um): OCR não confiável 169, conflito entre tipos 16, conflito entre subtipos 15, agendamento 6, conflito de finalidade 1.
+Motivos de `REVISAO_MANUAL` (um documento pode ter mais de um): OCR não confiável 171, conflito entre tipos 7 (comprovante de transferência + nota fiscal 5; fatura + nota fiscal 2), conflito entre subtipos 15, agendamento 6, conflito de finalidade 1.
 
-Alertas: OCR não confiável 175; tipo que deveria ter código de pagamento sem código válido 62.
+Alertas: OCR não confiável 175; tipo que deveria ter código de pagamento sem código válido 62; arquivo composto com boleto principal 9 (anexo nota fiscal 6, fatura 3).
 
 ## 5. Coerência com o inventário
 
-Comparação com as famílias do inventário (heurística independente, não gabarito):
+Comparação com as famílias do inventário (heurística independente, não gabarito). Números da versão `.3`; a `.4` só muda arquivos compostos e contas de consumo:
 
 | Família do inventário | Docs | Mesmo tipo no classificador |
 |---|---:|---:|
@@ -97,6 +101,8 @@ Além disso, 136 dos 207 documentos "sem família" do inventário passaram a ter
 | .3 | rodapé "consulta de autenticidade … NF-e" → NF-e | DANFEs com cabeçalho ilegível no OCR |
 | .3 | "RPA" isolado deixou de valer | aparecia em resumos de folha |
 | .3 | relação geral dos líquidos → administrativo/relação de folha | 5 documentos sem tipo |
+| .4 | boleto principal em PDF composto (alerta `ARQUIVO_COMPOSTO`) | decisão 1 de 08/12/2026; 9 conflitos resolvidos |
+| .4 | conta de consumo → subtipo de comprovante de boleto | decisão 3 de 08/12/2026; 3 inconclusivos |
 
 ## 7. Pendências que dependem da área de negócio
 
@@ -107,23 +113,55 @@ Além disso, 136 dos 207 documentos "sem família" do inventário passaram a ter
 5. **Pedido de compra e e-mails** isolados: confirmar como subtipos de administrativo interno.
 6. Os 3 comprovantes de 13º não têm recibo de 13º correspondente na amostra (pergunta 2 da seção 10.8 do inventário).
 
+### Respostas da área de negócio (08/12/2026)
+
+| Pendência | Decisão |
+|---|---|
+| 1. PDF com vários documentos | O **boleto** é o documento mais importante do arquivo |
+| 2. Confirmação de agendamento | **Nada pode ser renomeado sem o comprovante de pagamento** |
+| 3. Conta de consumo | Não é tipo próprio (subtipo de comprovante de pagamento) |
+| 4. Termo de rescisão e documentos judiciais | Será definido depois |
+| 5. Pedido de compra e e-mail isolados | Será definido depois |
+| 6. Comprovantes de 13º sem recibo | Continuam em aberto |
+
+As decisões 1 a 3 foram aplicadas na versão `2026-12-08.4` (seção 2, regras 8, 10 e 11). A decisão 2 já era atendida pela guarda de agendamento e vale também para a renomeação futura: nada é renomeado sem comprovante de pagamento efetivo.
+
 ## 8. Limitações
 
 1. Sem conferência humana; a concordância da seção 5 não mede acerto.
-2. 16% dos documentos (169) foram para revisão por OCR não confiável; o tipo sugerido existe, mas o texto é fraco.
-3. Os 130 inconclusivos incluem documentos com OCR ilegível no cabeçalho e tipos fora da lista aprovada (seção 7).
+2. 16% dos documentos (171) foram para revisão por OCR não confiável; o tipo sugerido existe, mas o texto é fraco.
+3. Os 127 inconclusivos incluem documentos com OCR ilegível no cabeçalho e tipos fora da lista aprovada (seção 7).
 4. Assinaturas foram construídas sobre a amostra de janeiro; layouts novos de bancos ou emissores podem cair em `INCONCLUSIVO` até serem incluídos.
 5. A regra de recibo de 13º não foi exercitada com documentos reais.
 
 ## 9. Testes executados
 
-- `tests/test_classificacao_documental.py`: 39 testes com textos sintéticos (tipos, estados, finalidades, tolerância a OCR, agendamento, conflitos).
+- `tests/test_classificacao_documental.py`: 43 testes com textos sintéticos (tipos, estados, finalidades, tolerância a OCR, agendamento, conflitos, arquivo composto, conta de consumo).
 - `tests/test_classificar_amostra.py`: 2 testes (cache de textos, cópias, texto indisponível).
-- Suíte completa (`python -m unittest discover -s tests`): 120 testes, todos aprovados.
+- `tests/test_gerar_conferencia.py`: 7 testes (cotas por estrato, sem repetição nem cópias, semente fixa, links, pacote .xlsx bem formado).
+- Suíte completa (`python -m unittest discover -s tests`): 131 testes, todos aprovados.
 
-## 10. Próximos passos recomendados
+## 10. Conferência humana por amostragem
 
-1. **Conferência humana por amostragem** do CSV interno: por exemplo, 5 documentos de cada tipo identificado e 10 de cada motivo de revisão, para medir o acerto real.
-2. Decisões da seção 7, principalmente o tratamento de PDFs com vários documentos.
+Gerador: `gerar_conferencia.py` → `diagnostico_conferencia_classificacao.xlsx` (interno, fora do Git). Só lê o CSV de classificação; os PDFs não são alterados.
+
+Amostra (conteúdos distintos, semente fixa `20261208`, sem repetir documento):
+
+| Estrato | Cota | Na planilha |
+|---|---|---:|
+| Identificado, por tipo | 10 se o tipo tem ≥ 50 documentos; 5 (ou todos) nos demais | 67 |
+| Identificado, arquivo composto | 5 | 5 |
+| Revisão manual, por motivo (do mais raro ao mais comum) | 10 (ou todos) | 34 |
+| Inconclusivo | 10 | 10 |
+| **Total** | | **116** |
+
+Colunas a preencher (em amarelo): `tipo_correto` (Sim/Não), `tipo_real` (lista dos 11 tipos + OUTRO/NAO_SEI), `finalidade_correta`, `revisao_necessaria` e `observacao`. A aba `instrucoes` explica cada uma. O link `abrir_pdf` é relativo: a planilha precisa ficar na pasta do projeto, ao lado de `amostra`.
+
+Com a planilha preenchida, o próximo passo é medir o acerto por tipo e por estado, com intervalo de confiança (amostras pequenas dão faixas largas).
+
+## 11. Próximos passos recomendados
+
+1. **Preencher a planilha de conferência** (seção 10) e medir o acerto real.
+2. Decisões ainda em aberto da seção 7 (rescisão, documentos judiciais, pedido de compra e e-mail, 13º).
 3. Extração de campos por tipo (nome do funcionário em férias/13º, finalidade, códigos, datas e valores), com origem e confiança.
 4. Só depois, com autorização: associação (etapa 4).

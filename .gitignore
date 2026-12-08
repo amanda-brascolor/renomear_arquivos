@@ -6,5 +6,6 @@ diagnostico_codigos_validado.csv
 __pycache__/
 *.py[cod]
 diagnostico_*.csv
+diagnostico_*.xlsx
 textos_ocr/
 textos_cache/

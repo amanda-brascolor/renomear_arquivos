@@ -83,10 +83,32 @@ class TestEstados(unittest.TestCase):
         self.assertEqual(classificar("").estado, cd.INCONCLUSIVO)
 
     def test_dois_tipos_vao_para_revisao(self):
-        resultado = classificar("Recibo do pagador\nlocal\nDANFE")
+        resultado = classificar(COMPROVANTE_PIX + "\nDANFE")
         self.assertEqual(resultado.estado, cd.REVISAO_MANUAL)
-        self.assertEqual(resultado.tipos_candidatos, (cd.BOLETO_COBRANCA, cd.NOTA_FISCAL))
+        self.assertEqual(resultado.tipos_candidatos, (cd.COMPROVANTE_TRANSFERENCIA, cd.NOTA_FISCAL))
         self.assertIn("CONFLITO_ENTRE_TIPOS", resultado.motivos)
+
+    def test_arquivo_composto_boleto_e_principal(self):
+        resultado = classificar("Recibo do pagador\nDANFE\nRelatório de faturas", "CODIGO_PAGAMENTO:1", "SEM_OCR")
+        self.assertEqual((resultado.tipo, resultado.estado), (cd.BOLETO_COBRANCA, cd.IDENTIFICADO))
+        self.assertEqual(resultado.tipos_candidatos, (cd.BOLETO_COBRANCA, cd.FATURA, cd.NOTA_FISCAL))
+        self.assertIn("ARQUIVO_COMPOSTO:FATURA+NOTA_FISCAL", resultado.alertas)
+        self.assertTrue(any(e.startswith("anexo nfe_danfe") for e in resultado.evidencias))
+
+    def test_arquivo_composto_com_ocr_ruim_continua_em_revisao(self):
+        resultado = classificar("Recibo do pagador\nDANFE", "CODIGO_PAGAMENTO:1", "NAO_CONFIAVEL")
+        self.assertEqual((resultado.tipo, resultado.estado), (cd.BOLETO_COBRANCA, cd.REVISAO_MANUAL))
+
+    def test_boleto_junto_de_comprovante_continua_em_conflito(self):
+        resultado = classificar("Recibo do pagador\n" + COMPROVANTE_BOLETO, "CODIGO_PAGAMENTO:2", "SEM_OCR")
+        self.assertEqual(resultado.estado, cd.REVISAO_MANUAL)
+        self.assertIn("CONFLITO_ENTRE_TIPOS", resultado.motivos)
+
+    def test_conta_de_consumo_e_subtipo_de_comprovante(self):
+        texto = "Comprovante de Transação Bancária\nÁgua, Luz, Telefone e Gás\nData da operação"
+        resultado = classificar(texto, "CODIGO_PAGAMENTO:1", "SEM_OCR")
+        self.assertEqual((resultado.tipo, resultado.subtipo), (cd.COMPROVANTE_PAGAMENTO_BOLETO, "CONTA_CONSUMO"))
+        self.assertEqual(resultado.estado, cd.IDENTIFICADO)
 
     def test_ocr_nao_confiavel_mantem_tipo_mas_exige_revisao(self):
         resultado = classificar("Recibo do pagador", "CODIGO_PAGAMENTO:1", "NAO_CONFIAVEL")

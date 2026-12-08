@@ -18,7 +18,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-VERSAO_REGRAS = "2026-12-08.3"
+VERSAO_REGRAS = "2026-12-08.4"
 
 IDENTIFICADO = "IDENTIFICADO"
 INCONCLUSIVO = "INCONCLUSIVO"
@@ -70,6 +70,10 @@ REGRAS: tuple[Regra, ...] = (
     Regra("comprovante_darf", COMPROVANTE_PAGAMENTO_TRIBUTO, r"comprovante de pagamento (de )?(darf|gps|das\b|tributo)|comprovante de transacao banc.ria imposto"),
     Regra("comprovante_transacao_boleto", COMPROVANTE_PAGAMENTO_BOLETO,
           r"comprovante de transacao banc.ria.{0,600}?boleto de cobran.a|boleto de cobran.a.{0,600}?comprovante de transacao banc.ria"),
+    # Decisao de 08/12/2026: conta de consumo nao e tipo proprio; e subtipo
+    # de comprovante de pagamento (pago por codigo de barras, como boleto).
+    Regra("comprovante_conta_consumo", COMPROVANTE_PAGAMENTO_BOLETO,
+          r"comprovante de transacao banc.ria agua, luz, telefone e gas", "CONTA_CONSUMO"),
     Regra("comprovante_transacao_transferencia", COMPROVANTE_TRANSFERENCIA,
           r"comprovante de transacao banc.ria.{0,800}?(\bpix\b|\bted\b|transferencia|pagamento de folha|finalidade)"),
     Regra("boleto_ficha", BOLETO_COBRANCA, r"recibo do (pagador|sacado)|ficha de compensacao"),
@@ -105,6 +109,7 @@ CAMPO_FINALIDADE = re.compile(r"(?:finalidade|\bted)\s*:\s*\d*\s*-?\s*([^\n]{0,6
 CAMPO_OPERACAO = re.compile(r"operacao e descricao\s*:\s*([^\n]{0,60})")
 
 AGENDAMENTO = re.compile(r"confirmacao de agendamento")
+TIPOS_ANEXO_DE_BOLETO = {NOTA_FISCAL, FATURA, RECIBO_AUTONOMO, ADMINISTRATIVO_INTERNO}
 
 TIPOS_COM_CODIGO_PAGAMENTO = {COMPROVANTE_PAGAMENTO_BOLETO, COMPROVANTE_PAGAMENTO_TRIBUTO, BOLETO_COBRANCA, DOCUMENTO_ARRECADACAO}
 
@@ -186,6 +191,7 @@ def classificar(texto: str, codigos_validos: str = "", qualidade_ocr: str = "") 
         del achados[COMPROVANTE_TRANSFERENCIA]
 
     # Confirmacao de agendamento nao comprova pagamento: nunca vira comprovante.
+    # Decisao de 08/12/2026: nada pode ser renomeado sem o comprovante de pagamento.
     agendamento = AGENDAMENTO.search(corrido)
     if agendamento:
         evidencias = (f"agendamento: {_trecho(corrido, agendamento.start(), agendamento.end())}",)
@@ -193,11 +199,25 @@ def classificar(texto: str, codigos_validos: str = "", qualidade_ocr: str = "") 
         return Classificacao(NAO_IDENTIFICADO, "", "", REVISAO_MANUAL, tuple(sorted(achados)), evidencias,
                              ("AGENDAMENTO_NAO_COMPROVA_PAGAMENTO",), alertas_ag)
 
-    tipos = tuple(sorted(achados))
+    candidatos = tuple(sorted(achados))
     codigos = {item.split(":")[0] for item in codigos_validos.split(";") if item}
     alertas: list[str] = []
     if qualidade_ocr == QUALIDADE_NAO_CONFIAVEL:
         alertas.append("OCR_NAO_CONFIAVEL")
+
+    # Decisao de 08/12/2026: em arquivo com varios documentos, o boleto e o
+    # documento principal. Vale so quando os demais sao anexos sem valor de
+    # pagamento (nota, fatura, RPA, administrativo); comprovante junto de
+    # boleto continua em conflito.
+    anexos = set(achados) - {BOLETO_COBRANCA}
+    if BOLETO_COBRANCA in achados and anexos and anexos <= TIPOS_ANEXO_DE_BOLETO:
+        evidencias_anexos = [f"anexo {e}" for t in sorted(anexos) for e in achados[t].evidencias]
+        for tipo_anexo in anexos:
+            del achados[tipo_anexo]
+        achados[BOLETO_COBRANCA].evidencias.extend(evidencias_anexos)
+        alertas.append("ARQUIVO_COMPOSTO:" + "+".join(sorted(anexos)))
+
+    tipos = tuple(sorted(achados))
 
     if not tipos:
         motivos = ["SEM_ASSINATURA_DESCRITIVA"] + (["OCR_NAO_CONFIAVEL"] if "OCR_NAO_CONFIAVEL" in alertas else [])
@@ -234,4 +254,4 @@ def classificar(texto: str, codigos_validos: str = "", qualidade_ocr: str = "") 
         motivos.append("OCR_NAO_CONFIAVEL")
 
     estado = REVISAO_MANUAL if motivos else IDENTIFICADO
-    return Classificacao(tipo, subtipo, finalidade, estado, tipos, tuple(evidencias), tuple(motivos), tuple(alertas))
+    return Classificacao(tipo, subtipo, finalidade, estado, candidatos, tuple(evidencias), tuple(motivos), tuple(alertas))
