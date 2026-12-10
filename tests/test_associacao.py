@@ -7,8 +7,9 @@ from decimal import Decimal
 from pathlib import Path
 
 from associacao import (
-    ASSOCIADO, REVISAO_EMPATE, REVISAO_SEM_VALOR, SEM_ESPELHO, Associacao,
-    EvidenciasDocumento, associar, comparar, executar, extrair_evidencias,
+    ASSOCIADO, ASSOCIADO_FAIXA, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
+    SEM_ESPELHO, Associacao, soma_por_pagina,
+    EvidenciasDocumento, associar, associar_faixa, comparar, executar, extrair_evidencias,
     registros_por_lote, resultado_gabarito, valor_de_codigo,
 )
 
@@ -91,7 +92,64 @@ class AssociarTests(unittest.TestCase):
         self.assertEqual(a.status, REVISAO_SEM_VALOR)
 
 
+class FaixaTests(unittest.TestCase):
+    def setUp(self):
+        self.lote = [reg(1, "10,00", fornecedor="Alfa Teste"), reg(2, "95,00", fornecedor="Fretes Rapido"),
+                     reg(3, "95,00", fornecedor="Fretes Rapido"), reg(4, "40,00", fornecedor="Fretes Rapido"),
+                     reg(5, "7,00", fornecedor="Gama Modelo")]
+
+    def test_soma_de_titulos_consecutivos(self):
+        a = associar(ev(valores=["230.00"]), self.lote)
+        self.assertEqual((a.status, a.faixa, a.contadores), (ASSOCIADO_FAIXA, (2, 3, 4), (2, 3, 4)))
+
+    def test_nao_atravessa_fornecedor(self):
+        self.assertEqual(associar(ev(valores=["105.00"]), self.lote).status, REVISAO_SEM_VALOR)  # 10 + 95
+
+    def test_soma_ambigua_vai_para_revisao(self):
+        lote = [reg(1, "50,00", fornecedor="Fretes Rapido"), reg(2, "50,00", fornecedor="Fretes Rapido"),
+                reg(3, "50,00", fornecedor="Fretes Rapido")]
+        self.assertEqual(associar_faixa(ev(valores=["100.00"]), lote), ())  # 1-2 ou 2-3
+
+    def test_titulo_isolado_tem_prioridade(self):
+        a = associar(ev(valores=["40.00", "230.00"]), self.lote)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO, 4))
+
+
+class CodigoDaImagemTests(unittest.TestCase):
+    def test_valor_do_codigo_lido_na_imagem(self):
+        barras = "2379" + "1" + "9999" + "0000007510" + "0" * 25
+        e = extrair_evidencias("comprovante sem valor legivel", [{"formato": "BOLETO_BANCARIO_47", "barras": barras}])
+        self.assertEqual(e.valores_codigo, {Decimal("75.10")})
+        a = associar(e, [reg(3, "75,10"), reg(4, "80,00")])
+        self.assertEqual((a.status, a.contador, a.evidencias), (ASSOCIADO, 3, frozenset({"codigo"})))
+
+
+class LoteDeComprovantesTests(unittest.TestCase):
+    paginas = ["Comprovante de transferencia Valor 1.000,00", "Comprovante Valor 2.500,50",
+               "Comprovante Valor 1.000,00"]
+
+    def test_soma_por_pagina(self):
+        self.assertEqual(soma_por_pagina(self.paginas), Decimal("4500.50"))  # repetidos contam
+        self.assertIsNone(soma_por_pagina(self.paginas[:1]))                  # uma pagina so
+        self.assertIsNone(soma_por_pagina(["Valor 10,00 tarifa 1,00", "Valor 5,00"]))
+        self.assertIsNone(soma_por_pagina(["Valor 10,00", "Valor 10,00"]))   # copia, nao lote
+
+    def test_folha_associa_pela_soma(self):
+        e = extrair_evidencias("\n".join(self.paginas), paginas=self.paginas)
+        a = associar(e, [reg(1, "4.500,50", fornecedor="Folha"), reg(2, "1.000,00", fornecedor="Outro")])
+        self.assertEqual((a.status, a.contador, a.evidencias), (ASSOCIADO, 1, frozenset({"soma_paginas"})))
+
+    def test_valor_de_um_funcionario_nao_decide(self):
+        e = extrair_evidencias("\n".join(self.paginas), paginas=self.paginas)
+        a = associar(e, [reg(2, "1.000,00", fornecedor="Outro")])
+        self.assertEqual(a.status, REVISAO_LOTE_COMPROVANTES)
+
+
 class GabaritoTests(unittest.TestCase):
+    def test_faixa(self):
+        self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO_FAIXA, faixa=(1, 2, 3)), "01-03 Fretes.pdf"), ("1 2 3", "CERTO"))
+        self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO_FAIXA, faixa=(1, 2)), "01-03 Fretes.pdf"), ("1 2 3", "ERRADO"))
+
     def test_conferencia(self):
         self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 3), "03 COMP. 000333 Gama.pdf"), ("3", "CERTO"))
         self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 4), "01-03 Fretes.pdf"), ("1 2 3", "ERRADO"))

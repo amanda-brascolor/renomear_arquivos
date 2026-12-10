@@ -22,7 +22,7 @@ Paginas sem texto digital (menos de 20 caracteres extraidos pelo pdfplumber) sao
 
 Faixas preliminares de confianca do OCR (pior pagina do documento): 90 ou mais, utilizavel; de 85 a 90, conferir os campos decisivos; abaixo de 85, nao confiavel.
 
-Execucao: `python inventario_documental.py --pasta amostra --saida diagnostico_inventario_documental_ampliado.csv`. Os CSVs `diagnostico_*.csv` e as pastas `textos_cache/` e `textos_ocr/` contem dados sensiveis e sao ignorados pelo Git.
+Execucao: `python inventario_documental.py --pasta amostra --saida diagnostico_inventario_documental_ampliado.csv`. Os CSVs `diagnostico_*.csv` e as pastas `textos_cache/`, `codigos_cache/` e `textos_ocr/` contem dados sensiveis e sao ignorados pelo Git.
 
 ## Leitura do _ESPELHO (implementado)
 
@@ -32,9 +32,9 @@ Execucao: `python espelho.py --pasta amostra [--conferir-nomes]`. A opcao `--con
 
 ## Associacao documento -> _ESPELHO, etapa 1 (implementado, em avaliacao)
 
-`associacao.py` liga cada PDF a um titulo do `_ESPELHO` do mesmo lote usando so o conteudo do documento: o valor (no texto, no codigo de barras ou o valor pago) abre os candidatos e codigo de barras, nº da NF e fornecedor desempatam. Empates e documentos sem valor do lote vao para revisao. Nao renomeia nada; o nome manual atual e usado so como gabarito. Em janeiro: 74,8% associados corretamente, 1,8% errados (precisao de 97,7%) e 23,4% para revisao. Detalhes em `relatorio_associacao.md`.
+`associacao.py` liga cada PDF a um titulo do `_ESPELHO` do mesmo lote usando so o conteudo do documento: o valor (no texto, no codigo de barras ou o valor pago) abre os candidatos e codigo de barras, nº da NF e fornecedor desempatam. Tambem associa um PDF com varios comprovantes (ex.: folha) pela soma das paginas e um documento composto (ex.: fretes) a titulos consecutivos cuja soma aparece nele. Empates e documentos sem valor do lote vao para revisao. Nao renomeia nada; o nome manual atual e usado so como gabarito. Em janeiro: 78,9% associados corretamente, 1,8% errados (precisao de 97,8%) e 19,3% para revisao. Detalhes em `relatorio_associacao.md`.
 
-Execucao (depois do inventario, da classificacao e de `espelho.py`): `python associacao.py`. Saida interna em `diagnostico_associacao.csv`.
+Execucao (depois do inventario, da classificacao e de `espelho.py`): `python cache_codigos.py --inventario <inventario.csv>` (le os codigos de barras das imagens; demorado) e depois `python associacao.py`. Saida interna em `diagnostico_associacao.csv`.
 Resumo visual para leigos (so agregados): `python visual_associacao.py` gera `visuais/desempenho_associacao_jan2026.png`.
 
 > A documentacao conceitual abaixo registra o escopo futuro; o estado efetivamente implementado esta descrito acima.

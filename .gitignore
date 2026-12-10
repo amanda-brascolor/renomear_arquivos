@@ -7,3 +7,4 @@ diagnostico_*.xlsx
 textos_ocr/
 textos_cache/
 .~lock.*#
+codigos_cache/

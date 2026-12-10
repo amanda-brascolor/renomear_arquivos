@@ -9,8 +9,15 @@ o titulo a que ele pertence, usando apenas o CONTEUDO do documento:
 2. desempate entre titulos com o mesmo valor: codigo de barras > nº da NF e
    fornecedor no texto.
 
-Resultado por documento: ASSOCIADO (um titulo), REVISAO_EMPATE (varios titulos
-empatados) ou REVISAO_SEM_VALOR (nenhum valor do lote no documento).
+3. varios comprovantes num PDF, um por pagina (ex.: folha): so a soma das
+   paginas identifica o lancamento unico; sem soma batendo -> revisao;
+4. documento composto (ex.: fretes): se nenhum titulo isolado bate, procura uma
+   UNICA sequencia de titulos consecutivos do mesmo fornecedor cuja soma de
+   valores aparece no documento.
+
+Resultado por documento: ASSOCIADO (um titulo), ASSOCIADO_FAIXA (titulos
+consecutivos), REVISAO_LOTE_COMPROVANTES, REVISAO_EMPATE (varios titulos empatados) ou REVISAO_SEM_VALOR
+(nenhum valor do lote no documento).
 Nao renomeia nada e nao usa o nome atual do arquivo para decidir. O nome
 manual (gabarito) so e usado, em colunas separadas, para medir o acerto.
 
@@ -29,6 +36,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path, PurePosixPath
 
+from cache_codigos import PASTA_CACHE as PASTA_CODIGOS
+from cache_codigos import ler_codigos
 from cache_textos import PASTA_CACHE, ler_cache
 from espelho import ARQUIVO_CSV as ESPELHO_CSV
 from espelho import interpretar_nome_manual, valor_decimal
@@ -38,11 +47,14 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-10.1"
+VERSAO_REGRAS = "2026-12-10.3"
 
 ASSOCIADO = "ASSOCIADO"
+ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
+FAIXA_MAXIMA = 60
 REVISAO_EMPATE = "REVISAO_EMPATE"
 REVISAO_SEM_VALOR = "REVISAO_SEM_VALOR"
+REVISAO_LOTE_COMPROVANTES = "REVISAO_LOTE_COMPROVANTES"
 SEM_ESPELHO = "SEM_ESPELHO"
 SEM_TEXTO = "SEM_TEXTO"
 
@@ -78,11 +90,27 @@ class EvidenciasDocumento:
     valores_codigo: frozenset[Decimal]
     numeros: frozenset[str]          # sequencias de 3+ digitos, sem zeros a esquerda
     texto_normalizado: str
+    soma_paginas: Decimal | None = None  # lote de comprovantes: um valor por pagina (ex.: folha)
 
 
-def extrair_evidencias(texto: str) -> EvidenciasDocumento:
+def soma_por_pagina(paginas: list[str]) -> Decimal | None:
+    """Soma de um PDF com varios comprovantes, um por pagina (ex.: folha de pagamento).
+
+    So vale com 2+ paginas, exatamente um valor distinto em cada uma e valores
+    nao todos iguais (paginas iguais costumam ser copia, nao lote).
+    """
+    por_pagina = [{valor_decimal(v) for v in RE_VALOR_TEXTO.findall(t)} - {None} for t in paginas]
+    if len(por_pagina) < 2 or any(len(p) != 1 for p in por_pagina):
+        return None
+    valores = [next(iter(p)) for p in por_pagina]
+    return sum(valores) if len(set(valores)) > 1 else None
+
+
+def extrair_evidencias(texto: str, codigos_imagem: list[dict[str, str]] = (),
+                       paginas: list[str] | None = None) -> EvidenciasDocumento:
+    """codigos_imagem: codigos validos lidos da imagem (cache_codigos.py); paginas: texto por pagina."""
     valores = {valor_decimal(v) for v in RE_VALOR_TEXTO.findall(texto)}
-    codigos = set()
+    codigos = {v for c in codigos_imagem if (v := valor_de_codigo(c["formato"], c["barras"])) is not None}
     for candidato in _candidatos_em_texto(texto, 1):
         validado = _validar_candidato(candidato)
         if validado.validacao != "VALIDO":
@@ -93,7 +121,8 @@ def extrair_evidencias(texto: str) -> EvidenciasDocumento:
             codigos.add(valor)
     numeros = {n.lstrip("0") for n in RE_DIGITOS.findall(re.sub(r"[./-]", "", texto))}
     return EvidenciasDocumento(frozenset(valores - {None}), frozenset(codigos),
-                               frozenset(numeros), sem_acento(texto))
+                               frozenset(numeros), sem_acento(texto),
+                               soma_por_pagina(paginas) if paginas else None)
 
 
 def _numeros_nf(registro: dict[str, str]) -> set[str]:
@@ -133,19 +162,55 @@ class Associacao:
     contador: int | None = None
     evidencias: frozenset[str] = frozenset()
     candidatos: tuple[int, ...] = ()
+    faixa: tuple[int, ...] = ()   # contadores de um documento composto
+
+    @property
+    def contadores(self) -> tuple[int, ...]:
+        return self.faixa or (() if self.contador is None else (self.contador,))
 
 
 def _desempate(evidencias: frozenset[str]) -> int:
     return 2 * ("codigo" in evidencias) + len(evidencias & {"nf", "fornecedor"})
 
 
+def associar_faixa(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> tuple[int, ...]:
+    """Sequencia unica de 2+ titulos consecutivos, mesmo fornecedor, cuja soma esta no documento."""
+    valores_doc = ev.valores_texto | ev.valores_codigo
+    ordenados = sorted(registros, key=lambda r: int(r["contador"]))
+    achadas = []
+    for i, inicio in enumerate(ordenados):
+        fornecedor = _palavra_fornecedor(inicio) or sem_acento(inicio.get("fornecedor", ""))
+        soma = valor_decimal(inicio.get("valor", ""))
+        if soma is None or not fornecedor:
+            continue
+        for j in range(i + 1, min(i + FAIXA_MAXIMA, len(ordenados))):
+            r = ordenados[j]
+            valor = valor_decimal(r.get("valor", ""))
+            if valor is None or (_palavra_fornecedor(r) or sem_acento(r.get("fornecedor", ""))) != fornecedor:
+                break
+            soma += valor
+            if soma in valores_doc:
+                achadas.append(tuple(int(x["contador"]) for x in ordenados[i:j + 1]))
+    return achadas[0] if len(achadas) == 1 else ()
+
+
 def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associacao:
+    if ev.soma_paginas is not None:
+        # Varios comprovantes num PDF e um unico lancamento no _ESPELHO (ex.: folha).
+        iguais = [int(r["contador"]) for r in registros if valor_decimal(r.get("valor", "")) == ev.soma_paginas]
+        if len(iguais) == 1:
+            return Associacao(ASSOCIADO, iguais[0], frozenset({"soma_paginas"}), tuple(iguais))
+        # Valor de um comprovante isolado nao identifica o lancamento: nao decidir por ele.
+        return Associacao(REVISAO_LOTE_COMPROVANTES, candidatos=tuple(iguais))
     candidatos = []
     for registro in registros:
         achadas = comparar(ev, registro)
         if achadas & {"codigo", "valor"}:
             candidatos.append((int(registro["contador"]), achadas))
     if not candidatos:
+        faixa = associar_faixa(ev, registros)
+        if faixa:
+            return Associacao(ASSOCIADO_FAIXA, evidencias=frozenset({"soma"}), faixa=faixa)
         return Associacao(REVISAO_SEM_VALOR)
     candidatos.sort(key=lambda c: (-_desempate(c[1]), c[0]))
     contadores = tuple(c[0] for c in candidatos)
@@ -174,13 +239,15 @@ def resultado_gabarito(associacao: Associacao, nome_arquivo: str) -> tuple[str, 
     if manual is None:
         return "", "SEM_GABARITO"
     gabarito = " ".join(map(str, manual.contadores))
-    if associacao.status != ASSOCIADO:
+    if associacao.status not in (ASSOCIADO, ASSOCIADO_FAIXA):
         return gabarito, "REVISAO"
+    if associacao.faixa:
+        return gabarito, "CERTO" if set(associacao.faixa) == set(manual.contadores) else "ERRADO"
     return gabarito, "CERTO" if associacao.contador in manual.contadores else "ERRADO"
 
 
 def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: Path,
-             pasta_cache: Path = PASTA_CACHE) -> list[dict[str, str]]:
+             pasta_cache: Path = PASTA_CACHE, pasta_codigos: Path = PASTA_CODIGOS) -> list[dict[str, str]]:
     tipos = {l["id_documento"]: l.get("tipo", "") for l in _ler_csv(classificacao)}
     lotes = registros_por_lote(_ler_csv(espelho_csv))
     saida = []
@@ -192,12 +259,13 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
         elif not cache or not "".join(cache["textos"]).strip():
             assoc = Associacao(SEM_TEXTO)
         else:
-            assoc = associar(extrair_evidencias("\n".join(cache["textos"])), registros)
+            codigos = ler_codigos(doc["sha256"], pasta_codigos) or []
+            assoc = associar(extrair_evidencias("\n".join(cache["textos"]), codigos, cache["textos"]), registros)
         gabarito, conferencia = resultado_gabarito(assoc, PurePosixPath(doc["caminho_relativo"]).name)
         saida.append({
             "id_documento": doc["id_documento"], "caminho_relativo": doc["caminho_relativo"],
             "lote": doc["lote"], "tipo": tipos.get(doc["id_documento"], ""),
-            "status": assoc.status, "contador": "" if assoc.contador is None else str(assoc.contador),
+            "status": assoc.status, "contador": " ".join(map(str, assoc.contadores)),
             "evidencias": "+".join(sorted(assoc.evidencias)),
             "candidatos": " ".join(map(str, assoc.candidatos)),
             "gabarito": gabarito, "conferencia_gabarito": conferencia, "versao_regras": VERSAO_REGRAS,

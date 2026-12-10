@@ -111,7 +111,7 @@ y += 14
 d.line((M, y, W - M, y), fill=GRID, width=2); y += 20
 notas = [
     "* Pelo menos 6 dos erros parecem falhas da renomeação manual usada como gabarito (contador trocado entre títulos vizinhos).",
-    "Próximos ganhos: arquivos de frete com vários títulos, código de barras lido da imagem e notas fiscais parceladas.",
+    "Próximos ganhos: notas fiscais parceladas, recibos de autônomo e empates resolvidos pelo par boleto-comprovante.",
     "Nenhum arquivo foi renomeado. Medição apenas de janeiro; fevereiro será o teste independente.",
 ]
 for t in notas:

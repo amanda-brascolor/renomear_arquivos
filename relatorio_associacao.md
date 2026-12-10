@@ -1,91 +1,108 @@
 # Relatório — Associação documento → `_ESPELHO`, etapa 1 (KAN-127)
 
 Data: 10/12/2026
-Versão das regras: `2026-12-10.1`
-Módulo: `associacao.py` · Testes: `tests/test_associacao.py`
-Saída interna (fora do Git): `diagnostico_associacao.csv`
+Versão das regras: `2026-12-10.3`
+Módulos: `associacao.py`, `cache_codigos.py` · Testes: `tests/test_associacao.py`
+Saídas internas (fora do Git): `diagnostico_associacao.csv`, `codigos_cache/`
+Resumo visual: `visuais/desempenho_associacao_jan2026.png` (`python visual_associacao.py`)
 
 > Somente números agregados. Nada foi renomeado. A decisão usa **apenas o conteúdo** do documento. O nome atual do arquivo (renomeação manual) serve só como gabarito para medir o resultado.
 
 ## 1. Regra
 
-Para cada PDF, procuram-se os títulos do `_ESPELHO` do **mesmo lote** (pasta do dia):
+Para cada PDF, procuram-se os títulos do `_ESPELHO` do **mesmo lote** (pasta do dia).
 
-1. **Valor abre os candidatos.** Entram os títulos cujo valor aparece no documento, seja:
+1. **Lote de comprovantes num PDF** (ex.: folha). Quando o PDF tem 2+ páginas e cada página traz um único valor, só a **soma das páginas** identifica o lançamento, que é único no `_ESPELHO`. Se a soma não bate, o PDF vai para revisão: o valor de um comprovante isolado nunca decide.
+2. **Valor abre os candidatos.** Entram os títulos cujo valor aparece no documento, seja:
    - no texto;
-   - embutido num código de barras válido (boleto, ou arrecadação com valor real).
+   - embutido num código de barras válido, lido do texto ou da **imagem**.
 
    Também vale o **valor pago** (valor + acréscimos − desconto).
-2. **Desempate** entre títulos com o mesmo valor:
+3. **Desempate** entre títulos com o mesmo valor:
    - o código de barras pesa mais;
-   - depois contam o nº da NF e o nome do fornecedor no texto. O fornecedor é comparado por palavra inteira, ignorando palavras genéricas como "Transportadora" e "Ltda".
-3. **Resultado:**
-   - **ASSOCIADO:** um único título.
-   - **REVISAO_EMPATE:** títulos empatados.
-   - **REVISAO_SEM_VALOR:** nenhum valor do lote aparece no documento.
+   - depois contam o nº da NF e o fornecedor (palavra inteira, ignorando termos genéricos).
+4. **Documento composto** (ex.: fretes). Se nenhum título isolado bate, procura-se uma **única** sequência de títulos consecutivos do mesmo fornecedor cuja soma aparece no documento.
+5. **Resultado:**
+   - `ASSOCIADO`;
+   - `ASSOCIADO_FAIXA`;
+   - `REVISAO_EMPATE`;
+   - `REVISAO_SEM_VALOR`;
+   - `REVISAO_LOTE_COMPROVANTES`.
 
-Duas variações foram testadas e descartadas:
-- **Exigir uma segunda evidência além do valor:** evitava 2 erros, mas perdia 56 acertos.
-- **Tratar NF divergente como conflito:** o nº da NF coincide por acaso com outros números do documento, o que gerava centenas de alarmes falsos.
+Variações testadas e descartadas:
+- **Exigir 2ª evidência além do valor:** −56 acertos para evitar 2 erros.
+- **NF divergente como conflito:** centenas de alarmes falsos.
+- **Faixa para desfazer empates:** nenhum acerto novo e 1 erro.
+- **NF + fornecedor sem valor:** acertaria 45, mas erraria 13 (22% de erro), então fica como revisão.
 
 ## 2. Resultado em janeiro/2026
 
 Base: 1.057 documentos com gabarito (sem a cópia `arquivos_pdf`).
 
-| | Documentos | % |
+| | 1ª versão | **Atual** |
 |---|---:|---:|
-| Associados corretamente | 791 | 74,8% |
-| Associados ao título errado | 19 | 1,8% |
-| Para revisão (empate ou sem valor) | 247 | 23,4% |
-| **Precisão** quando associa | | **97,7%** |
+| Associados corretamente | 791 (74,8%) | **834 (78,9%)** |
+| Associados ao título errado | 19 (1,8%) | **19 (1,8%)** |
+| Para revisão | 247 (23,4%) | **204 (19,3%)** |
+| **Precisão** quando associa | 97,7% | **97,8%** |
 
-Por tipo de documento (classificação atual):
+De onde veio o ganho (+43 acertos, −43 revisões):
+
+| Melhoria | Efeito |
+|---|---|
+| Código de barras lido da imagem | Boletos de cobrança: 180 → 205 certos; revisão 37 → 11 |
+| Documento composto (soma de títulos consecutivos) | Arquivos de faixa: 3 → 18 certos, sem erro novo |
+| Lote de comprovantes (folha) | 3 PDFs associados pela soma das páginas; 1 erro virou revisão |
+
+Por tipo de documento:
 
 | Tipo | Certo | Errado | Revisão |
 |---|---:|---:|---:|
 | Comprovante de pagamento de boleto | 318 | 5 | 6 |
-| Boleto de cobrança | 180 | 5 | 37 |
-| Comprovante de transferência | 110 | 2 | 32 |
-| Não identificado | 80 | 1 | 53 |
+| Boleto de cobrança | 205 | 6 | 11 |
+| Comprovante de transferência | 112 | 1 | 31 |
+| Não identificado | 81 | 1 | 52 |
 | Nota fiscal | 50 | 6 | 51 |
-| Arquivo de faixa (vários títulos) | 3 | 0 | 37 |
+| Arquivo de faixa (vários títulos) | 18 | 0 | 22 |
 | Recibo de autônomo | 1 | 0 | 21 |
 | Aviso/recibo de férias | 17 | 0 | 0 |
 | Tributo / arrecadação | 28 | 0 | 2 |
 | Administrativo interno / fatura | 4 | 0 | 8 |
 
-## 3. Análise dos 19 erros
+## 3. Análise dos erros
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
-  - num lote, dois arquivos estão nomeados com o contador do título vizinho, e o nº da NF do nome bate com o título escolhido pela regra;
+  - num lote, dois arquivos estão com o contador do título vizinho, e o nº da NF do nome bate com o título escolhido pela regra;
   - noutro lote, dois fretes de mesmo valor estão com os nomes cruzados.
 - **Mesmo valor e mesmo fornecedor** (parcelas): o documento cita as duas parcelas, e a regra escolheu a errada.
-- **Documento que cita outro valor do lote** (por exemplo, uma tarifa ou outro título) e não traz o valor do próprio título de forma legível.
+- **Documento que cita outro valor do lote** e não traz o valor do próprio título de forma legível.
 
-## 4. Onde está a revisão e como reduzi-la
+## 4. Onde está a revisão restante (204)
 
 | Causa | Docs | Próximo passo |
 |---|---:|---|
-| Arquivo de faixa (transportadora etc.) | 37 | Associar à **soma** de títulos consecutivos do mesmo fornecedor (documento composto) |
-| Nota fiscal sem o valor do título (parcelada) | ~50 | Usar NF + fornecedor quando o valor não bate, com verificação na etapa 2 |
-| Boleto sem código no texto | ~35 | Usar o código lido da **imagem** (o inventário já lê; o texto acha bem menos boletos) |
-| Recibo de autônomo, não identificado | ~75 | Revisar a extração de valor desses leiautes |
-| Empates (mesmo valor) | 60 | Etapa 2: o par boleto ↔ comprovante pelo código de barras resolve parte deles |
+| Não identificado / recibo de autônomo | ~73 | Revisar a extração de valor desses leiautes |
+| Nota fiscal sem o valor do título (parcelada) | ~51 | NF + fornecedor como sugestão para quem revisa, com confirmação na etapa 2 (KAN-128) |
+| Empates (mesmo valor) | ~56 | Etapa 2: par boleto ↔ comprovante pelo código de barras |
+| Comprovante de transferência sem valor do lote | ~31 | Investigar: transferências entre empresas do grupo, adiantamentos, folha parcial |
+| Arquivos de faixa restantes | 22 | Faixas com vários fornecedores, ou sem a soma no texto |
 
 ## 5. Limitações
 
-- Só janeiro foi medido: fevereiro ainda não tem inventário nem OCR. Fevereiro deve servir de **validação independente**, já que as regras foram ajustadas olhando janeiro.
+- Só janeiro foi medido, e as regras foram ajustadas olhando janeiro. **Fevereiro será a validação independente**: o inventário e o OCR de fevereiro estão em processamento.
 - Ainda não há busca em lotes vizinhos.
 - As regras por grupo (Encontro de Contas, Fundo Fixo/cheque) ainda não estão aplicadas: a etapa 1 só liga documento a título.
 
 ## 6. Testes
 
-`tests/test_associacao.py`: 15 testes com dados fictícios. Cobrem:
-- valor do código (boleto e arrecadação);
+`tests/test_associacao.py`: 24 testes com dados fictícios. Cobrem:
+- valor do código (boleto, arrecadação, imagem);
 - extração de valores;
 - valor pago;
 - fornecedor por palavra inteira;
 - NF com e sem parcela;
 - desempate e empate;
+- documento composto;
+- lote de comprovantes (folha);
 - conferência com o gabarito;
 - execução ponta a ponta.
