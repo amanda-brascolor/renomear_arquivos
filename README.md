@@ -35,6 +35,7 @@ Execucao: `python espelho.py --pasta amostra [--conferir-nomes]`. A opcao `--con
 `associacao.py` liga cada PDF a um titulo do `_ESPELHO` do mesmo lote usando so o conteudo do documento: o valor (no texto, no codigo de barras ou o valor pago) abre os candidatos e codigo de barras, nº da NF e fornecedor desempatam. Empates e documentos sem valor do lote vao para revisao. Nao renomeia nada; o nome manual atual e usado so como gabarito. Em janeiro: 74,8% associados corretamente, 1,8% errados (precisao de 97,7%) e 23,4% para revisao. Detalhes em `relatorio_associacao.md`.
 
 Execucao (depois do inventario, da classificacao e de `espelho.py`): `python associacao.py`. Saida interna em `diagnostico_associacao.csv`.
+Resumo visual para leigos (so agregados): `python visual_associacao.py` gera `visuais/desempenho_associacao_jan2026.png`.
 
 > A documentacao conceitual abaixo registra o escopo futuro; o estado efetivamente implementado esta descrito acima.
 
