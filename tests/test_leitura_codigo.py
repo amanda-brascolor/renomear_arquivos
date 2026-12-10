@@ -9,6 +9,7 @@ import zxingcpp
 from PIL import Image
 
 from leitura_codigo import (
+    _ignorar_espelho,
     Candidato,
     gerar_relatorio,
     identificar_codigo,
@@ -120,8 +121,11 @@ class PdfTests(unittest.TestCase):
         self.assertTrue(csv_path.exists())
 
     def test_espelho_ignorado(self):
-        resultado = identificar_codigo(Path("_EsPeLhO .pdf"))
-        self.assertEqual(resultado.status, "IGNORADO")
+        for nome in ("_EsPeLhO .pdf", "_ESPELHO _merged (4).pdf", "_ESPELHO (30).pdf",
+                     "Relatório Contas a Pagar por Vencimento.pdf"):
+            with self.subTest(nome=nome):
+                self.assertEqual(identificar_codigo(Path(nome)).status, "IGNORADO")
+        self.assertFalse(_ignorar_espelho(Path("05 Espelho de ponto.pdf")))
 
     def test_texto_e_imagem_sao_executados_e_divergencia_preservada(self):
         caminho = self.fixture_path("_fixture_texto_imagem.pdf")

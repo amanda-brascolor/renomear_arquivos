@@ -30,6 +30,12 @@ Execucao: `python inventario_documental.py --pasta amostra --saida diagnostico_i
 
 Execucao: `python espelho.py --pasta amostra [--conferir-nomes]`. A opcao `--conferir-nomes` compara os contadores com os prefixos dos PDFs ja renomeados manualmente na pasta (`<contador> [COMP.] <nº NF> <fornecedor>`), que servem de gabarito. Resultado em `relatorio_espelho.md`; saida interna em `diagnostico_espelho.csv`.
 
+## Associacao documento -> _ESPELHO, etapa 1 (implementado, em avaliacao)
+
+`associacao.py` liga cada PDF a um titulo do `_ESPELHO` do mesmo lote usando so o conteudo do documento: o valor (no texto, no codigo de barras ou o valor pago) abre os candidatos e codigo de barras, nº da NF e fornecedor desempatam. Empates e documentos sem valor do lote vao para revisao. Nao renomeia nada; o nome manual atual e usado so como gabarito. Em janeiro: 74,8% associados corretamente, 1,8% errados (precisao de 97,7%) e 23,4% para revisao. Detalhes em `relatorio_associacao.md`.
+
+Execucao (depois do inventario, da classificacao e de `espelho.py`): `python associacao.py`. Saida interna em `diagnostico_associacao.csv`.
+
 > A documentacao conceitual abaixo registra o escopo futuro; o estado efetivamente implementado esta descrito acima.
 
 ---

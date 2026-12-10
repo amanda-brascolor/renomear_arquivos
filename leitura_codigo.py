@@ -205,7 +205,12 @@ def decodificar_imagem(caminho_pdf: Path) -> list[Candidato]:
 
 
 def _ignorar_espelho(caminho: Path) -> bool:
-    return re.sub(r"\s+", "", caminho.stem).casefold() == "_espelho"
+    """_ESPELHO e o relatorio do ERP avulso nao sao documentos a renomear.
+
+    Aceita variacoes como "_ESPELHO _merged (4)", "_ESPELHO (30)" e "_Espelho ".
+    """
+    nome = re.sub(r"\s+", "", caminho.stem).casefold()
+    return nome.startswith("_espelho") or nome.startswith("relatóriocontasapagar")
 
 
 def identificar_codigo(caminho_pdf: Path) -> Resultado:

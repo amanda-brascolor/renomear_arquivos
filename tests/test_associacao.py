@@ -1,0 +1,132 @@
+"""Testes da associacao etapa 1 (dados ficticios)."""
+import csv
+import json
+import tempfile
+import unittest
+from decimal import Decimal
+from pathlib import Path
+
+from associacao import (
+    ASSOCIADO, REVISAO_EMPATE, REVISAO_SEM_VALOR, SEM_ESPELHO, Associacao,
+    EvidenciasDocumento, associar, comparar, executar, extrair_evidencias,
+    registros_por_lote, resultado_gabarito, valor_de_codigo,
+)
+
+
+def reg(contador, valor, nf="", fornecedor="", acrescimos="", desconto="", arquivo="Dia 01/_ESPELHO.pdf"):
+    return {"arquivo": arquivo, "contador": str(contador), "valor": valor, "nro_nf": nf,
+            "nro_nf_normalizado": nf.replace("/", ""), "fornecedor": fornecedor,
+            "acrescimos": acrescimos, "desconto": desconto}
+
+
+def ev(valores=(), codigos=(), numeros=(), texto=""):
+    return EvidenciasDocumento(frozenset(Decimal(v) for v in valores), frozenset(Decimal(v) for v in codigos),
+                               frozenset(numeros), texto)
+
+
+class ValorDeCodigoTests(unittest.TestCase):
+    def test_boleto(self):
+        barras = "2379" + "1" + "9999" + "0000012345" + "0" * 25
+        self.assertEqual(valor_de_codigo("BOLETO_BANCARIO_47", barras), Decimal("123.45"))
+
+    def test_arrecadacao_valor_real_e_referencia(self):
+        com_valor = "8" + "5" + "6" + "0" + "00000098765" + "0" * 29
+        self.assertEqual(valor_de_codigo("ARRECADACAO_48", com_valor), Decimal("987.65"))
+        referencia = "8" + "5" + "7" + com_valor[3:]
+        self.assertIsNone(valor_de_codigo("ARRECADACAO_48", referencia))
+
+    def test_tamanho_errado(self):
+        self.assertIsNone(valor_de_codigo("BOLETO_BANCARIO_47", "123"))
+
+
+class ExtrairEvidenciasTests(unittest.TestCase):
+    def test_valores_e_numeros(self):
+        e = extrair_evidencias("Valor pago R$ 1.234,56\nNota 000.123/4 em 10/01/2026, tarifa 0,50")
+        self.assertEqual(e.valores_texto, {Decimal("1234.56"), Decimal("0.50")})
+        self.assertIn("1234", e.numeros)  # "000.123/4" sem pontuacao e zeros a esquerda
+        self.assertEqual(e.valores_codigo, frozenset())
+
+
+class CompararTests(unittest.TestCase):
+    def test_valor_pago_com_acrescimo(self):
+        r = reg(1, "100,00", acrescimos="2,50")
+        self.assertIn("valor", comparar(ev(valores=["102.50"]), r))
+
+    def test_fornecedor_palavra_inteira_e_generica_ignorada(self):
+        r = reg(1, "1,00", fornecedor="Transportadora Acme Ltda")
+        self.assertIn("fornecedor", comparar(ev(texto="favorecido acme transportes"), r))
+        r2 = reg(2, "1,00", fornecedor="Acao Rapida")
+        self.assertNotIn("fornecedor", comparar(ev(texto="dados da transacao"), r2))
+
+    def test_nf_com_e_sem_parcela(self):
+        r = reg(1, "1,00", nf="000123/4")
+        self.assertIn("nf", comparar(ev(numeros={"1234"}), r))
+        self.assertIn("nf", comparar(ev(numeros={"123"}), r))
+
+
+class AssociarTests(unittest.TestCase):
+    def setUp(self):
+        self.lote = [reg(1, "500,00", "000111", "Alfa Teste"), reg(2, "500,00", "000222", "Beta Exemplo"),
+                     reg(3, "75,10", "000333", "Gama Modelo")]
+
+    def test_valor_unico(self):
+        a = associar(ev(valores=["75.10"]), self.lote)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO, 3))
+
+    def test_mesmo_valor_desempata_por_fornecedor(self):
+        a = associar(ev(valores=["500.00"], texto="pagamento a beta exemplo"), self.lote)
+        self.assertEqual((a.status, a.contador, a.candidatos), (ASSOCIADO, 2, (2, 1)))
+
+    def test_codigo_vence_fornecedor(self):
+        lote = [reg(1, "500,00", fornecedor="Alfa Teste"), reg(2, "510,00", fornecedor="Beta Exemplo")]
+        a = associar(ev(valores=["500.00", "510.00"], codigos=["510.00"], texto="alfa teste"), lote)
+        self.assertEqual(a.contador, 2)
+
+    def test_empate_vai_para_revisao(self):
+        a = associar(ev(valores=["500.00"]), self.lote)
+        self.assertEqual((a.status, a.contador, a.candidatos), (REVISAO_EMPATE, None, (1, 2)))
+
+    def test_sem_valor_vai_para_revisao_mesmo_com_nf(self):
+        a = associar(ev(numeros={"111"}, texto="alfa teste"), self.lote)
+        self.assertEqual(a.status, REVISAO_SEM_VALOR)
+
+
+class GabaritoTests(unittest.TestCase):
+    def test_conferencia(self):
+        self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 3), "03 COMP. 000333 Gama.pdf"), ("3", "CERTO"))
+        self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 4), "01-03 Fretes.pdf"), ("1 2 3", "ERRADO"))
+        self.assertEqual(resultado_gabarito(Associacao(REVISAO_EMPATE), "03 Gama.pdf"), ("3", "REVISAO"))
+        self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 1), "scanner (61).pdf"), ("", "SEM_GABARITO"))
+
+
+class ExecutarTests(unittest.TestCase):
+    def test_ponta_a_ponta(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            cache = tmp / "cache"
+            cache.mkdir()
+            (cache / "abc.json").write_text(json.dumps({"textos": ["Total R$ 75,10"]}), encoding="utf-8")
+
+            def gravar(nome, linhas):
+                with open(tmp / nome, "w", newline="", encoding="utf-8-sig") as f:
+                    w = csv.DictWriter(f, fieldnames=list(linhas[0]))
+                    w.writeheader()
+                    w.writerows(linhas)
+
+            gravar("inv.csv", [
+                {"id_documento": "D1", "caminho_relativo": "Dia 01/03 Gama.pdf", "lote": "Dia 01", "sha256": "abc"},
+                {"id_documento": "D2", "caminho_relativo": "Dia 09/x.pdf", "lote": "Dia 09", "sha256": "abc"},
+            ])
+            gravar("cls.csv", [{"id_documento": "D1", "tipo": "BOLETO_COBRANCA"}])
+            gravar("esp.csv", [reg(3, "75,10"), reg(4, "80,00")])
+            saida = executar(tmp / "inv.csv", tmp / "cls.csv", tmp / "esp.csv", tmp / "out.csv", cache)
+            self.assertEqual([(s["status"], s["contador"], s["conferencia_gabarito"]) for s in saida],
+                             [(ASSOCIADO, "3", "CERTO"), (SEM_ESPELHO, "", "SEM_GABARITO")])
+            self.assertTrue((tmp / "out.csv").exists())
+
+    def test_lote_aceita_barra_invertida(self):
+        self.assertIn("01) JAN/Dia 02", registros_por_lote([reg(1, "1,00", arquivo="01) JAN\\Dia 02\\_ESPELHO.pdf")]))
+
+
+if __name__ == "__main__":
+    unittest.main()
