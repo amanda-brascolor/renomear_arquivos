@@ -14,7 +14,7 @@ from leitura_codigo import (
     identificar_codigo,
     localizar_candidatos_textuais,
 )
-from main import extrair_texto_pdf
+import pdfplumber
 
 
 class ExtracaoTextualTests(unittest.TestCase):
@@ -149,7 +149,9 @@ class PdfTests(unittest.TestCase):
         pagina.insert_text((72, 72), "Texto de regressão")
         doc.save(caminho)
         doc.close()
-        self.assertIn("Texto de regressão", extrair_texto_pdf(caminho))
+        with pdfplumber.open(caminho) as pdf:
+            texto = "\n".join(p.extract_text() or "" for p in pdf.pages)
+        self.assertIn("Texto de regressão", texto)
 
 
 if __name__ == "__main__":

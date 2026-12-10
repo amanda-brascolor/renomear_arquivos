@@ -1,11 +1,9 @@
 amostra/
-textos_extraidos/
 .venv/
-diagnostico_codigos.csv
-diagnostico_codigos_validado.csv
 __pycache__/
 *.py[cod]
 diagnostico_*.csv
 diagnostico_*.xlsx
 textos_ocr/
 textos_cache/
+.~lock.*#

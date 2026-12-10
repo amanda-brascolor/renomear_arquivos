@@ -22,7 +22,13 @@ Paginas sem texto digital (menos de 20 caracteres extraidos pelo pdfplumber) sao
 
 Faixas preliminares de confianca do OCR (pior pagina do documento): 90 ou mais, utilizavel; de 85 a 90, conferir os campos decisivos; abaixo de 85, nao confiavel.
 
-Execucao: `python inventario_documental.py --pasta amostra --saida diagnostico_inventario_documental_ampliado.csv`. Os CSVs `diagnostico_*.csv` e as pastas `textos_extraidos/` e `textos_ocr/` contem dados sensiveis e sao ignorados pelo Git.
+Execucao: `python inventario_documental.py --pasta amostra --saida diagnostico_inventario_documental_ampliado.csv`. Os CSVs `diagnostico_*.csv` e as pastas `textos_cache/` e `textos_ocr/` contem dados sensiveis e sao ignorados pelo Git.
+
+## Leitura do _ESPELHO (implementado)
+
+`espelho.py` le o relatorio do ERP "Contas a Pagar por Vencimento" contido no `_ESPELHO` e devolve um registro por titulo (contador, nº da NF, fornecedor, valor, vencimento, forma de pagamento, data de liquidacao, conta, grupo/banco etc.). Os campos sao separados pela posicao dos caracteres na ordem do fluxo do PDF, porque o ERP sobrepoe colunas vizinhas. Cada arquivo e conferido contra os totais impressos pelo ERP (quantidade e valor por grupo e geral): 37 de 37 `_ESPELHO` de janeiro e fevereiro conferem. Os extratos bancarios do mesmo PDF ainda nao sao lidos.
+
+Execucao: `python espelho.py --pasta amostra [--conferir-nomes]`. A opcao `--conferir-nomes` compara os contadores com os prefixos dos PDFs ja renomeados manualmente na pasta (`<contador> [COMP.] <nº NF> <fornecedor>`), que servem de gabarito. Resultado em `relatorio_espelho.md`; saida interna em `diagnostico_espelho.csv`.
 
 > A documentacao conceitual abaixo registra o escopo futuro; o estado efetivamente implementado esta descrito acima.
 
@@ -368,14 +374,15 @@ A única variável opcional é `TESSERACT_CMD`, com o caminho do
 
 ## 7. Como usar / exemplos
 
-O comando definitivo de execução ainda não foi informado. O exemplo
-abaixo utiliza o script `main.py` apenas porque esse arquivo já foi
-apresentado no protótipo.
+O comando definitivo de execução ainda não foi definido. Hoje cada etapa
+de diagnóstico tem o seu script (ver o início deste README).
 
-### Executar o protótipo
+### Executar as etapas atuais
 
 ``` bash
-python main.py
+python inventario_documental.py --pasta amostra --saida diagnostico_inventario_documental_ampliado.csv
+python classificar_amostra.py --inventario diagnostico_inventario_documental_ampliado.csv
+python espelho.py --pasta amostra --conferir-nomes
 ```
 
 ### Exemplo de nomes recebidos
