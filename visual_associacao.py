@@ -3,7 +3,8 @@
 Le diagnostico_associacao.csv (saida de associacao.py) e desenha so numeros
 agregados: nenhum nome, valor ou codigo de documento entra na imagem.
 
-Uso: python visual_associacao.py [entrada.csv] [saida.png]
+Uso: python visual_associacao.py [entrada.csv] [saida.png] [periodo]
+Exemplo: python visual_associacao.py diagnostico_associacao_fev.csv visuais/desempenho_associacao_fev2026.png "Fevereiro/2026"
 """
 import csv, collections, sys
 from pathlib import Path
@@ -13,8 +14,10 @@ BASE = Path(__file__).resolve().parent
 entrada = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / "diagnostico_associacao.csv"
 saida = Path(sys.argv[2]) if len(sys.argv) > 2 else BASE / "visuais" / "desempenho_associacao_jan2026.png"
 saida.parent.mkdir(exist_ok=True)
+periodo = sys.argv[3] if len(sys.argv) > 3 else "Janeiro/2026"
 rows = [r for r in csv.DictReader(open(entrada, encoding="utf-8-sig"))
-        if not r["lote"].startswith("arquivos_pdf") and r["conferencia_gabarito"] != "SEM_GABARITO"]
+        if not r["lote"].startswith("arquivos_pdf") and r["conferencia_gabarito"] != "SEM_GABARITO"
+        and r["status"] != "SEM_ESPELHO"]  # dia sem _ESPELHO: nao ha com o que associar
 
 GRUPOS = [  # (rotulo leigo, tipos)
     ("Comprovante de pagamento de boleto", {"COMPROVANTE_PAGAMENTO_BOLETO"}),
@@ -54,7 +57,7 @@ M = 80
 pct = lambda x, n: f"{100 * x / n:.1f}".replace(".", ",") + "%"
 
 d.text((M, 60), "Associação automática de documentos ao _ESPELHO", font=f_tit, fill=INK)
-d.text((M, 122), f"Janeiro/2026 · {N:,} documentos conferidos contra a renomeação feita à mão".replace(",", "."),
+d.text((M, 122), f"{periodo} · {N:,} documentos conferidos contra a renomeação feita à mão".replace(",", "."),
        font=f_sub, fill=INK2)
 
 # --- hero ---
@@ -76,7 +79,7 @@ for n, cor in ((C, VERDE), (R, AMBAR), (E, VERM)):
 # rotulos abaixo da barra
 legs = [(VERDE, "Acertou", C, "ligou ao título certo"),
         (AMBAR, "Pediu conferência", R, "ficou em dúvida e separou para revisão"),
-        (VERM, "Errou", E, "ligou ao título errado*")]
+        (VERM, "Errou", E, "ligou ao título errado" + ("*" if periodo == "Janeiro/2026" else ""))]
 lx = M; ly = y + bh + 22
 for cor, nome, n, desc in legs:
     d.rounded_rectangle((lx, ly + 6, lx + 22, ly + 28), radius=4, fill=cor)
@@ -109,11 +112,19 @@ for g in ordem:
 # --- notas ---
 y += 14
 d.line((M, y, W - M, y), fill=GRID, width=2); y += 20
-notas = [
-    "* Pelo menos 6 dos erros parecem falhas da renomeação manual usada como gabarito (contador trocado entre títulos vizinhos).",
-    "Próximos ganhos: notas fiscais parceladas, recibos de autônomo e empates resolvidos pelo par boleto-comprovante.",
-    "Nenhum arquivo foi renomeado. Medição apenas de janeiro; fevereiro será o teste independente.",
-]
+NOTAS = {
+    "Janeiro/2026": [
+        "* Pelo menos 6 dos erros parecem falhas da renomeação manual usada como gabarito (contador trocado entre títulos vizinhos).",
+        "As regras foram ajustadas olhando janeiro e depois aplicadas em fevereiro sem mudança: lá o acerto ao decidir foi de 98,0%.",
+        "Nenhum arquivo foi renomeado. Próximos ganhos: notas fiscais parceladas, recibos e empates (par boleto-comprovante).",
+    ],
+    "Fevereiro/2026": [
+        "Teste independente: as regras foram ajustadas só com janeiro e aplicadas em fevereiro sem nenhuma mudança.",
+        "Os dias 24, 25 e 26 ficaram de fora (37 documentos): essas pastas não têm _ESPELHO.",
+        "Nenhum arquivo foi renomeado. Os erros podem incluir falhas da renomeação manual usada como gabarito.",
+    ],
+}
+notas = NOTAS.get(periodo, ["Nenhum arquivo foi renomeado."])
 for t in notas:
     d.text((M, y), t, font=f_sm, fill=INK2); y += 34
 

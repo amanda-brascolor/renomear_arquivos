@@ -4,7 +4,7 @@ Data: 10/12/2026
 Versão das regras: `2026-12-10.3`
 Módulos: `associacao.py`, `cache_codigos.py` · Testes: `tests/test_associacao.py`
 Saídas internas (fora do Git): `diagnostico_associacao.csv`, `codigos_cache/`
-Resumo visual: `visuais/desempenho_associacao_jan2026.png` (`python visual_associacao.py`)
+Resumos visuais: `visuais/desempenho_associacao_jan2026.png` e `visuais/desempenho_associacao_fev2026.png` (`python visual_associacao.py`)
 
 > Somente números agregados. Nada foi renomeado. A decisão usa **apenas o conteúdo** do documento. O nome atual do arquivo (renomeação manual) serve só como gabarito para medir o resultado.
 
@@ -69,7 +69,39 @@ Por tipo de documento:
 | Tributo / arrecadação | 28 | 0 | 2 |
 | Administrativo interno / fatura | 4 | 0 | 8 |
 
-## 3. Análise dos erros
+## 2.1. Validação independente — fevereiro/2026
+
+As regras foram ajustadas só olhando janeiro. Em 14/12/2026 foram aplicadas a fevereiro **sem nenhuma mudança**. Antes, fevereiro passou por inventário, OCR, classificação, leitura dos códigos nas imagens e leitura do `_ESPELHO`.
+
+Base: 822 documentos com gabarito. Ficaram de fora os 37 documentos dos dias 24, 25 e 26, cujas pastas não têm `_ESPELHO`.
+
+| | Janeiro (ajuste) | **Fevereiro (teste)** |
+|---|---:|---:|
+| Associados corretamente | 834 (78,9%) | **691 (84,1%)** |
+| Associados ao título errado | 19 (1,8%) | **14 (1,7%)** |
+| Para revisão | 204 (19,3%) | **117 (14,2%)** |
+| **Precisão** quando associa | 97,8% | **98,0%** |
+
+**Conclusão:** o desempenho se manteve num mês que as regras não "viram", então elas não estão ajustadas demais a janeiro. Em fevereiro a revisão foi até menor.
+
+Por tipo, em fevereiro:
+
+| Tipo | Certo | Errado | Revisão |
+|---|---:|---:|---:|
+| Comprovante de pagamento de boleto | 266 | 2 | 6 |
+| Boleto de cobrança | 152 | 4 | 2 |
+| Não identificado | 113 | 3 | 27 |
+| Nota fiscal | 56 | 3 | 42 |
+| Comprovante de transferência | 64 | 0 | 10 |
+| Arquivo de faixa (vários títulos) | 10 | 2 | 9 |
+| Tributo / arrecadação | 19 | 0 | 0 |
+| Recibo de autônomo | 5 | 0 | 6 |
+| Aviso/recibo de férias | 4 | 0 | 0 |
+| Administrativo interno / fatura | 2 | 0 | 15 |
+
+Os erros de fevereiro ainda não foram analisados um a um. Como em janeiro, parte deles pode ser falha da renomeação manual.
+
+## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
   - num lote, dois arquivos estão com o contador do título vizinho, e o nº da NF do nome bate com o título escolhido pela regra;
@@ -89,7 +121,7 @@ Por tipo de documento:
 
 ## 5. Limitações
 
-- Só janeiro foi medido, e as regras foram ajustadas olhando janeiro. **Fevereiro será a validação independente**: o inventário e o OCR de fevereiro estão em processamento.
+- As regras foram ajustadas com janeiro e validadas em fevereiro. Os dias 24 a 26 de fevereiro não têm `_ESPELHO` e não puderam ser associados.
 - Ainda não há busca em lotes vizinhos.
 - As regras por grupo (Encontro de Contas, Fundo Fixo/cheque) ainda não estão aplicadas: a etapa 1 só liga documento a título.
 
