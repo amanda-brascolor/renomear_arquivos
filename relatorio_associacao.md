@@ -1,4 +1,4 @@
-# Relatório — Associação documento → `_ESPELHO`, etapa 1 (KAN-127)
+# Relatório — Associação documento → `_ESPELHO`, etapas 1 (KAN-127) e 2 (KAN-128)
 
 Data: 10/12/2026
 Versão das regras: `2026-12-10.3`
@@ -138,6 +138,35 @@ Os arquivos já foram corrigidos nas pastas de fevereiro. O 1 caso de erro da re
 - A nota fiscal substituta foi para revisão: nenhum valor do lote foi encontrado nela, então a regra não associa.
 
 **Padrão a observar:** associações decididas **só pelo valor**, quando o valor é redondo e menor que R$ 1.000. Nos dois meses foram 5 acertos e 3 erros. Mandar esses casos para revisão evitaria os 3 erros e custaria 5 acertos. A amostra é pequena, e fevereiro deixaria de ser um teste independente se a regra fosse ajustada com base nele, então a mudança fica como proposta.
+
+## 2.2. Etapa 2 — verificação cruzada pelo código de barras (KAN-128)
+
+Implementada em 14/12/2026 (regras `2026-12-14.1`). Dentro de cada lote, documentos diferentes com o **mesmo código de barras completo** (44 posições), como um boleto e o seu comprovante, têm que estar no mesmo título. Cópias idênticas (mesmo SHA-256) não contam como par.
+
+- **Confirmado pelo par:** o documento e o seu par estão no mesmo título.
+- **Divergência:** o par está em outro título. Os dois documentos vão para revisão, com o motivo.
+- **Herdado do par:** um documento em empate ou sem valor recebe o título do par. Isso só acontece se o par está associado a um único título e, no caso de empate, se esse título é um dos candidatos.
+
+A herança usa só o resultado da etapa 1 dos pares, sem efeito cascata. Um título herdado também não "confirma" o documento de onde veio.
+
+| | Janeiro | Fevereiro |
+|---|---:|---:|
+| Associados confirmados pelo par | 357 de 853 (41,9%) | 314 de 703 (44,7%) |
+| Divergências entre pares | **0** | **0** |
+| Herdados do par | 3 (3 certos) | 5 (1 certo, 4 contra o gabarito) |
+| Precisão medida, etapas 1 + 2 | 97,8% | 98,2% |
+| Em revisão | 19,0% | 13,8% |
+
+**Leitura:**
+- **Nenhuma divergência:** em 671 associações com par, o código de barras e a etapa 1 concordaram sempre. É uma confirmação independente da etapa 1.
+- **Os associados confirmados que contrariam o gabarito** são 5, todos de janeiro. Quatro são os dois fretes com nomes cruzados já apontados na seção 3. São mais evidência de erro do nome manual.
+- **Os 4 herdados de fevereiro que contrariam o gabarito:**
+  - 2 são comprovantes cujos boletos a área já confirmou como erro de nome; provavelmente o nome do comprovante está errado também;
+  - 1 é comprovante com o mesmo código do boleto de outro título;
+  - 1 herda o único erro da regra confirmado (boleto de frete de mesmo valor e mesmo fornecedor).
+- **O que a etapa 2 não resolve:** a maioria dos empates restantes (44 em fevereiro, 59 em janeiro) é de títulos do mesmo fornecedor e do mesmo valor, sem código de barras no documento. Datas e nome do fornecedor não os separam.
+
+Lista interna para conferência, fora do Git: `diagnostico_conferir_pares.csv` (9 documentos).
 
 ## 3. Análise dos erros (janeiro)
 

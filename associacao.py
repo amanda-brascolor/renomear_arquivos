@@ -18,6 +18,12 @@ o titulo a que ele pertence, usando apenas o CONTEUDO do documento:
 Resultado por documento: ASSOCIADO (um titulo), ASSOCIADO_FAIXA (titulos
 consecutivos), REVISAO_LOTE_COMPROVANTES, REVISAO_EMPATE (varios titulos empatados) ou REVISAO_SEM_VALOR
 (nenhum valor do lote no documento).
+
+Etapa 2 (verificacao cruzada, dentro do lote): documentos diferentes com o
+mesmo codigo de barras completo (ex.: boleto e seu comprovante) pertencem ao
+mesmo titulo. Associados que concordam ficam CONFIRMADO_PAR; associados que
+discordam vao para REVISAO_DIVERGENCIA; um documento em empate ou sem valor
+cujo par esta associado a um unico titulo herda esse titulo (ASSOCIADO_PAR).
 Nao renomeia nada e nao usa o nome atual do arquivo para decidir. O nome
 manual (gabarito) so e usado, em colunas separadas, para medir o acerto.
 
@@ -47,10 +53,13 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-10.3"
+VERSAO_REGRAS = "2026-12-14.1"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
+ASSOCIADO_PAR = "ASSOCIADO_PAR"
+ASSOCIADOS = frozenset({"ASSOCIADO", "ASSOCIADO_FAIXA", "ASSOCIADO_PAR"})
+REVISAO_DIVERGENCIA = "REVISAO_DIVERGENCIA"
 FAIXA_MAXIMA = 60
 REVISAO_EMPATE = "REVISAO_EMPATE"
 REVISAO_SEM_VALOR = "REVISAO_SEM_VALOR"
@@ -91,6 +100,7 @@ class EvidenciasDocumento:
     numeros: frozenset[str]          # sequencias de 3+ digitos, sem zeros a esquerda
     texto_normalizado: str
     soma_paginas: Decimal | None = None  # lote de comprovantes: um valor por pagina (ex.: folha)
+    codigos: frozenset[str] = frozenset()  # codigos de barras completos (44 posicoes), para a etapa 2
 
 
 def soma_por_pagina(paginas: list[str]) -> Decimal | None:
@@ -111,18 +121,21 @@ def extrair_evidencias(texto: str, codigos_imagem: list[dict[str, str]] = (),
     """codigos_imagem: codigos validos lidos da imagem (cache_codigos.py); paginas: texto por pagina."""
     valores = {valor_decimal(v) for v in RE_VALOR_TEXTO.findall(texto)}
     codigos = {v for c in codigos_imagem if (v := valor_de_codigo(c["formato"], c["barras"])) is not None}
+    completos = {c["barras"] for c in codigos_imagem if len(c["barras"]) == 44}
     for candidato in _candidatos_em_texto(texto, 1):
         validado = _validar_candidato(candidato)
         if validado.validacao != "VALIDO":
             continue
         barras = validado.conteudo_reconstruido or validado.conteudo_normalizado_validacao
+        if len(barras) == 44:
+            completos.add(barras)
         valor = valor_de_codigo(validado.formato, barras)
         if valor is not None:
             codigos.add(valor)
     numeros = {n.lstrip("0") for n in RE_DIGITOS.findall(re.sub(r"[./-]", "", texto))}
     return EvidenciasDocumento(frozenset(valores - {None}), frozenset(codigos),
                                frozenset(numeros), sem_acento(texto),
-                               soma_por_pagina(paginas) if paginas else None)
+                               soma_por_pagina(paginas) if paginas else None, frozenset(completos))
 
 
 def _numeros_nf(registro: dict[str, str]) -> set[str]:
@@ -219,6 +232,52 @@ def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associ
     return Associacao(REVISAO_EMPATE, candidatos=contadores)
 
 
+# --- etapa 2: verificacao cruzada pelo codigo de barras ----------------------
+
+CONFIRMADO_PAR = "CONFIRMADO_PAR"
+DIVERGENCIA_PAR = "DIVERGENCIA_PAR"
+HERDADO_PAR = "HERDADO_PAR"
+SEM_PAR = "SEM_PAR"
+
+
+@dataclass(frozen=True)
+class DocumentoLote:
+    chave: str                 # sha256: copias identicas nao contam como par
+    associacao: Associacao     # resultado da etapa 1
+    codigos: frozenset[str]    # codigos de barras completos
+
+
+def verificar_pares(docs: list[DocumentoLote]) -> list[tuple[Associacao, str]]:
+    """Etapa 2 dentro de um lote. Devolve (associacao final, verificacao) na ordem de docs.
+
+    Usa sempre o resultado da etapa 1 dos pares (sem efeito cascata).
+    """
+    resultado = []
+    for i, doc in enumerate(docs):
+        pares = [o for j, o in enumerate(docs) if j != i and o.chave != doc.chave and o.codigos & doc.codigos]
+        titulos = {o.associacao.contadores for o in pares if o.associacao.status in ASSOCIADOS}
+        etapa1 = doc.associacao
+        if not titulos:
+            resultado.append((etapa1, SEM_PAR))
+        elif etapa1.status in ASSOCIADOS:
+            if titulos == {etapa1.contadores}:
+                resultado.append((etapa1, CONFIRMADO_PAR))
+            else:
+                envolvidos = tuple(sorted({c for t in titulos | {etapa1.contadores} for c in t}))
+                resultado.append((Associacao(REVISAO_DIVERGENCIA, candidatos=envolvidos), DIVERGENCIA_PAR))
+        elif etapa1.status in (REVISAO_EMPATE, REVISAO_SEM_VALOR) and len(titulos) == 1:
+            (titulo,) = titulos
+            compativel = len(titulo) == 1 and (etapa1.status == REVISAO_SEM_VALOR or titulo[0] in etapa1.candidatos)
+            if compativel:
+                resultado.append((Associacao(ASSOCIADO_PAR, titulo[0], frozenset({"par_codigo"}), etapa1.candidatos),
+                                  HERDADO_PAR))
+            else:
+                resultado.append((etapa1, SEM_PAR))
+        else:
+            resultado.append((etapa1, SEM_PAR))
+    return resultado
+
+
 # --- execucao sobre a amostra ---------------------------------------------
 
 def _ler_csv(caminho: Path) -> list[dict[str, str]]:
@@ -239,7 +298,7 @@ def resultado_gabarito(associacao: Associacao, nome_arquivo: str) -> tuple[str, 
     if manual is None:
         return "", "SEM_GABARITO"
     gabarito = " ".join(map(str, manual.contadores))
-    if associacao.status not in (ASSOCIADO, ASSOCIADO_FAIXA):
+    if associacao.status not in ASSOCIADOS:
         return gabarito, "REVISAO"
     if associacao.faixa:
         return gabarito, "CERTO" if set(associacao.faixa) == set(manual.contadores) else "ERRADO"
@@ -250,17 +309,31 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
              pasta_cache: Path = PASTA_CACHE, pasta_codigos: Path = PASTA_CODIGOS) -> list[dict[str, str]]:
     tipos = {l["id_documento"]: l.get("tipo", "") for l in _ler_csv(classificacao)}
     lotes = registros_por_lote(_ler_csv(espelho_csv))
-    saida = []
-    for doc in _ler_csv(inventario):
+    docs = _ler_csv(inventario)
+    etapa1 = []
+    for doc in docs:
         registros = lotes.get(doc["lote"], [])
         cache = ler_cache(doc["sha256"], pasta_cache) if doc.get("sha256") else None
+        codigos: frozenset[str] = frozenset()
         if not registros:
             assoc = Associacao(SEM_ESPELHO)
         elif not cache or not "".join(cache["textos"]).strip():
             assoc = Associacao(SEM_TEXTO)
         else:
-            codigos = ler_codigos(doc["sha256"], pasta_codigos) or []
-            assoc = associar(extrair_evidencias("\n".join(cache["textos"]), codigos, cache["textos"]), registros)
+            ev = extrair_evidencias("\n".join(cache["textos"]), ler_codigos(doc["sha256"], pasta_codigos) or [],
+                                    cache["textos"])
+            assoc, codigos = associar(ev, registros), ev.codigos
+        etapa1.append(DocumentoLote(doc.get("sha256") or doc["id_documento"], assoc, codigos))
+    # Etapa 2, lote a lote.
+    final: list[tuple[Associacao, str]] = [None] * len(docs)  # type: ignore[list-item]
+    por_lote: dict[str, list[int]] = defaultdict(list)
+    for i, doc in enumerate(docs):
+        por_lote[doc["lote"]].append(i)
+    for indices in por_lote.values():
+        for i, r in zip(indices, verificar_pares([etapa1[i] for i in indices])):
+            final[i] = r
+    saida = []
+    for doc, d1, (assoc, verificacao) in zip(docs, etapa1, final):
         gabarito, conferencia = resultado_gabarito(assoc, PurePosixPath(doc["caminho_relativo"]).name)
         saida.append({
             "id_documento": doc["id_documento"], "caminho_relativo": doc["caminho_relativo"],
@@ -268,6 +341,7 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
             "status": assoc.status, "contador": " ".join(map(str, assoc.contadores)),
             "evidencias": "+".join(sorted(assoc.evidencias)),
             "candidatos": " ".join(map(str, assoc.candidatos)),
+            "status_etapa1": d1.associacao.status, "verificacao_par": verificacao,
             "gabarito": gabarito, "conferencia_gabarito": conferencia, "versao_regras": VERSAO_REGRAS,
         })
     if saida:
@@ -281,12 +355,14 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
 def resumo(saida: list[dict[str, str]]) -> str:
     total = Counter(l["status"] for l in saida)
     conf = Counter(l["conferencia_gabarito"] for l in saida)
+    par = Counter(l["verificacao_par"] for l in saida)
     return (f"{len(saida)} documentos | " + ", ".join(f"{k}={v}" for k, v in sorted(total.items()))
+            + " | etapa 2: " + ", ".join(f"{k}={v}" for k, v in sorted(par.items()))
             + " | gabarito: " + ", ".join(f"{k}={v}" for k, v in sorted(conf.items())))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Associacao documento -> _ESPELHO, etapa 1")
+    parser = argparse.ArgumentParser(description="Associacao documento -> _ESPELHO, etapas 1 e 2")
     parser.add_argument("--inventario", type=Path, default=INVENTARIO_PADRAO)
     parser.add_argument("--classificacao", type=Path, default=CLASSIFICACAO_PADRAO)
     parser.add_argument("--espelho", type=Path, default=ESPELHO_CSV, help="CSV gerado por espelho.py")

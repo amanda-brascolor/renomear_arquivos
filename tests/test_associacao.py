@@ -1,4 +1,4 @@
-"""Testes da associacao etapa 1 (dados ficticios)."""
+"""Testes da associacao, etapas 1 e 2 (dados ficticios)."""
 import csv
 import json
 import tempfile
@@ -7,7 +7,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from associacao import (
-    ASSOCIADO, ASSOCIADO_FAIXA, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
+    ASSOCIADO, ASSOCIADO_FAIXA, ASSOCIADO_PAR, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
+    REVISAO_DIVERGENCIA, SEM_PAR, DocumentoLote, verificar_pares, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
     SEM_ESPELHO, Associacao, soma_por_pagina,
     EvidenciasDocumento, associar, associar_faixa, comparar, executar, extrair_evidencias,
     registros_por_lote, resultado_gabarito, valor_de_codigo,
@@ -155,6 +156,53 @@ class GabaritoTests(unittest.TestCase):
         self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 4), "01-03 Fretes.pdf"), ("1 2 3", "ERRADO"))
         self.assertEqual(resultado_gabarito(Associacao(REVISAO_EMPATE), "03 Gama.pdf"), ("3", "REVISAO"))
         self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 1), "scanner (61).pdf"), ("", "SEM_GABARITO"))
+
+
+COD_A = "1" * 44
+COD_B = "2" * 44
+
+
+def doc(chave, assoc, *codigos):
+    return DocumentoLote(chave, assoc, frozenset(codigos))
+
+
+class VerificarParesTests(unittest.TestCase):
+    def test_pares_concordantes_sao_confirmados(self):
+        r = verificar_pares([doc("b", Associacao(ASSOCIADO, 3), COD_A), doc("x", Associacao(ASSOCIADO, 9), COD_B),
+                             doc("c", Associacao(ASSOCIADO, 3), COD_A)])
+        self.assertEqual([v for _, v in r], [CONFIRMADO_PAR, SEM_PAR, CONFIRMADO_PAR])
+
+    def test_pares_divergentes_vao_para_revisao(self):
+        r = verificar_pares([doc("b", Associacao(ASSOCIADO, 3), COD_A), doc("c", Associacao(ASSOCIADO, 4), COD_A)])
+        self.assertEqual([(a.status, a.candidatos, v) for a, v in r],
+                         [(REVISAO_DIVERGENCIA, (3, 4), DIVERGENCIA_PAR)] * 2)
+
+    def test_empate_herda_titulo_do_par(self):
+        r = verificar_pares([doc("b", Associacao(ASSOCIADO, 3), COD_A),
+                             doc("c", Associacao(REVISAO_EMPATE, candidatos=(3, 4)), COD_A, COD_B)])
+        self.assertEqual((r[1][0].status, r[1][0].contador, r[1][1]), (ASSOCIADO_PAR, 3, HERDADO_PAR))
+        self.assertEqual(r[0][1], SEM_PAR)  # titulo herdado nao confirma quem o deu (seria circular)
+
+    def test_empate_nao_herda_titulo_fora_dos_candidatos(self):
+        r = verificar_pares([doc("b", Associacao(ASSOCIADO, 7), COD_A),
+                             doc("c", Associacao(REVISAO_EMPATE, candidatos=(3, 4)), COD_A)])
+        self.assertEqual((r[1][0].status, r[1][1]), (REVISAO_EMPATE, SEM_PAR))
+
+    def test_sem_valor_herda_titulo_do_par(self):
+        r = verificar_pares([doc("b", Associacao(ASSOCIADO, 5), COD_A), doc("c", Associacao(REVISAO_SEM_VALOR), COD_A)])
+        self.assertEqual((r[1][0].status, r[1][0].contador), (ASSOCIADO_PAR, 5))
+
+    def test_copia_identica_nao_conta_como_par(self):
+        r = verificar_pares([doc("b", Associacao(ASSOCIADO, 3), COD_A), doc("b", Associacao(ASSOCIADO, 3), COD_A)])
+        self.assertEqual([v for _, v in r], [SEM_PAR, SEM_PAR])
+
+    def test_par_sem_titulo_nao_decide(self):
+        r = verificar_pares([doc("b", Associacao(REVISAO_EMPATE, candidatos=(1, 2)), COD_A),
+                             doc("c", Associacao(REVISAO_SEM_VALOR), COD_A)])
+        self.assertEqual([(a.status, v) for a, v in r], [(REVISAO_EMPATE, SEM_PAR), (REVISAO_SEM_VALOR, SEM_PAR)])
+
+    def test_herdado_conta_como_associado_no_gabarito(self):
+        self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO_PAR, 3), "03 COMP. 123 Gama.pdf"), ("3", "CERTO"))
 
 
 class ExecutarTests(unittest.TestCase):
