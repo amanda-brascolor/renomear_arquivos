@@ -168,6 +168,21 @@ A herança usa só o resultado da etapa 1 dos pares, sem efeito cascata. Um tít
 
 Lista interna para conferência, fora do Git: `diagnostico_conferir_pares.csv` (9 documentos).
 
+**Conferência da área (14/12/2026) e nova medição.** A área abriu os 9 documentos e corrigiu os nomes. O inventário foi refeito de forma incremental, sem documento novo para processar, e as regras não mudaram.
+
+| | Janeiro | Fevereiro |
+|---|---:|---:|
+| Certos | 841 (79,6%) | 696 (84,8%) |
+| Errados | 14 (1,3%) | 12 (1,5%) |
+| Em revisão | 201 (19,0%) | 113 (13,8%) |
+| **Precisão medida** | **98,4%** | **98,3%** |
+
+**Pendência em fevereiro: fretes da Protran (6 documentos).** Nesses arquivos foi corrigido só o final do nome, e o número do título continuou o mesmo. Só que a NF impressa em cada boleto é a do outro título:
+- o boleto nomeado 21 traz a NF do título 22, e o nomeado 22 traz a NF do título 21;
+- o boleto nomeado 36 traz a NF do título 34, com os dígitos da NF do nome invertidos.
+
+Os três comprovantes têm o mesmo código de barras dos boletos e seguem o mesmo título deles. Se a área confirmar a troca, fevereiro fica com 6 erros da regra em 708 decisões, ou seja, **99,2% de precisão**.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
