@@ -18,7 +18,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-VERSAO_REGRAS = "2026-12-14.1"
+VERSAO_REGRAS = "2026-12-14.2"
 
 IDENTIFICADO = "IDENTIFICADO"
 INCONCLUSIVO = "INCONCLUSIVO"
@@ -114,6 +114,8 @@ CAMPO_OPERACAO = re.compile(r"operacao e descricao\s*:\s*([^\n]{0,60})")
 
 AGENDAMENTO = re.compile(r"confirmacao de agendamento")
 TIPOS_ANEXO_DE_BOLETO = {NOTA_FISCAL, FATURA, RECIBO_AUTONOMO, ADMINISTRATIVO_INTERNO}
+TIPOS_COMPROVANTE = {COMPROVANTE_PAGAMENTO_BOLETO, COMPROVANTE_TRANSFERENCIA, COMPROVANTE_PAGAMENTO_TRIBUTO}
+TIPOS_COBRANCA = {BOLETO_COBRANCA, NOTA_FISCAL, FATURA, DOCUMENTO_ARRECADACAO, RECIBO_AUTONOMO}
 
 TIPOS_COM_CODIGO_PAGAMENTO = {COMPROVANTE_PAGAMENTO_BOLETO, COMPROVANTE_PAGAMENTO_TRIBUTO, BOLETO_COBRANCA, DOCUMENTO_ARRECADACAO}
 
@@ -215,6 +217,17 @@ def classificar(texto: str, codigos_validos: str = "", qualidade_ocr: str = "") 
     # documento principal. Vale so quando os demais sao anexos sem valor de
     # pagamento (nota, fatura, RPA, administrativo); comprovante junto de
     # boleto continua em conflito.
+    # Decisao de 14/12/2026: PDF com cobranca e comprovante juntos "vale como os
+    # dois". O tipo e o da cobranca (o nome manual segue a cobranca); o alerta
+    # CONTEM_COMPROVANTE faz o titulo contar como comprovado (completude.py).
+    comprovantes = set(achados) & TIPOS_COMPROVANTE
+    if comprovantes and set(achados) & TIPOS_COBRANCA:
+        for tipo_comp in sorted(comprovantes):
+            evidencias_comp = [f"comprovante junto {e}" for e in achados.pop(tipo_comp).evidencias]
+            cobranca = sorted(set(achados) & TIPOS_COBRANCA)[0]
+            achados[cobranca].evidencias.extend(evidencias_comp)
+        alertas.append("CONTEM_COMPROVANTE:" + "+".join(sorted(comprovantes)))
+
     anexos = set(achados) - {BOLETO_COBRANCA}
     if BOLETO_COBRANCA in achados and anexos and anexos <= TIPOS_ANEXO_DE_BOLETO:
         evidencias_anexos = [f"anexo {e}" for t in sorted(anexos) for e in achados[t].evidencias]

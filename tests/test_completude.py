@@ -5,13 +5,15 @@ import unittest
 from pathlib import Path
 
 from completude import (
-    COMPROVANTE_OK, DEBITO_EM_CONTA, DISPENSADO_CAIXA, DISPENSADO_ENCONTRO,
+    COMPROVADO_DDA, COMPROVANTE_OK, DEBITO_EM_CONTA, DISPENSADO_CAIXA, DISPENSADO_ENCONTRO,
     SEM_COMPROVANTE, executar, status_titulo,
 )
 
 COMP = ("COMPROVANTE_PAGAMENTO_BOLETO", "")
 BOLETO = ("BOLETO_COBRANCA", "")
 CHEQUE = ("ADMINISTRATIVO_INTERNO", "CHEQUE")
+DDA = ("BOLETO_COBRANCA", "DDA")
+NF_COM_COMP = ("NOTA_FISCAL", "NFE", "CONTEM_COMPROVANTE:COMPROVANTE_TRANSFERENCIA")
 
 
 def titulo(grupo, forma=""):
@@ -41,6 +43,14 @@ class StatusTituloTests(unittest.TestCase):
         self.assertEqual(status_titulo(titulo("Santander  Web", "C.Débito"), []), DEBITO_EM_CONTA)
         self.assertEqual(status_titulo(titulo("Bradesco Web", "C.Débito"), []), DEBITO_EM_CONTA)
         self.assertEqual(status_titulo(titulo("Bradesco Web", "C.Débito"), [COMP]), COMPROVANTE_OK)
+
+
+    def test_pdf_com_cobranca_e_comprovante_vale_como_os_dois(self):
+        self.assertEqual(status_titulo(titulo("Bradesco Web", "TED"), [NF_COM_COMP]), COMPROVANTE_OK)
+
+    def test_tela_dda_sem_outro_comprovante(self):
+        self.assertEqual(status_titulo(titulo("Bradesco Web", "Boleto"), [DDA]), COMPROVADO_DDA)
+        self.assertEqual(status_titulo(titulo("Bradesco Web", "Boleto"), [DDA, COMP]), COMPROVANTE_OK)
 
 
 class ExecutarTests(unittest.TestCase):

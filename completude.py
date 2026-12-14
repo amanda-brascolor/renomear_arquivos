@@ -11,9 +11,13 @@ ligados a ele. Regras por GRUPO do _ESPELHO (decididas com a area em 10/12/2026,
   -> COMPROVANTE_OK (cheque) ou DISPENSADO_CAIXA.
 - Debito em conta (forma C.Debito), em qualquer grupo: comprovante nao exigido
   (decidido em 14/12/2026) -> DEBITO_EM_CONTA. Se houver comprovante, fica OK.
+- PDF com cobranca e comprovante juntos (alerta CONTEM_COMPROVANTE da
+  classificacao) vale como os dois (decidido em 14/12/2026) -> COMPROVANTE_OK.
+- Tela "Boleto DDA": vale como comprovante quando nao ha outro (decidido em
+  14/12/2026), com status proprio e visivel -> COMPROVADO_DDA.
 - Demais casos: precisa de comprovante.
 
-Status por titulo: COMPROVANTE_OK, DISPENSADO_ENCONTRO, DISPENSADO_CAIXA,
+Status por titulo: COMPROVANTE_OK, COMPROVADO_DDA, DISPENSADO_ENCONTRO, DISPENSADO_CAIXA,
 DEBITO_EM_CONTA e SEM_COMPROVANTE (falta comprovante: erro,
 ou o documento ainda esta em revisao).
 A coluna em_revisao conta documentos em revisao que tem o titulo como candidato.
@@ -34,9 +38,10 @@ from espelho import ARQUIVO_CSV as ESPELHO_CSV
 
 BASE_DIR = Path(__file__).resolve().parent
 ARQUIVO_CSV = BASE_DIR / "diagnostico_titulos.csv"
-VERSAO_REGRAS = "2026-12-14.2"
+VERSAO_REGRAS = "2026-12-14.3"
 
 COMPROVANTE_OK = "COMPROVANTE_OK"
+COMPROVADO_DDA = "COMPROVADO_DDA"
 DISPENSADO_ENCONTRO = "DISPENSADO_ENCONTRO"
 DISPENSADO_CAIXA = "DISPENSADO_CAIXA"
 DEBITO_EM_CONTA = "DEBITO_EM_CONTA"
@@ -51,17 +56,19 @@ def normalizar(texto: str) -> str:
     return " ".join(sem.casefold().split())
 
 
-def e_comprovante(tipo: str, subtipo: str, grupo: str) -> bool:
-    if tipo.startswith("COMPROVANTE_"):
+def e_comprovante(tipo: str, subtipo: str, grupo: str, alertas: str = "") -> bool:
+    if tipo.startswith("COMPROVANTE_") or "CONTEM_COMPROVANTE" in alertas:
         return True
     return subtipo == "CHEQUE" and grupo in GRUPOS_CAIXA  # no caixa, o cheque vale como comprovante
 
 
-def status_titulo(registro: dict[str, str], documentos: list[tuple[str, str]]) -> str:
-    """documentos: (tipo, subtipo) dos documentos associados ao titulo."""
+def status_titulo(registro: dict[str, str], documentos: list[tuple[str, ...]]) -> str:
+    """documentos: (tipo, subtipo[, alertas]) dos documentos associados ao titulo."""
     grupo = normalizar(registro.get("grupo", ""))
-    if any(e_comprovante(t, s, grupo) for t, s in documentos):
+    if any(e_comprovante(*d[:2], grupo, *d[2:3]) for d in documentos):
         return COMPROVANTE_OK
+    if any("DDA" in d[1].split("+") for d in documentos):
+        return COMPROVADO_DDA
     if grupo in GRUPOS_ENCONTRO:
         return DISPENSADO_ENCONTRO
     if grupo in GRUPOS_CAIXA:
@@ -77,7 +84,8 @@ def _ler_csv(caminho: Path) -> list[dict[str, str]]:
 
 
 def executar(associacao_csv: Path, classificacao: Path, espelho_csv: Path, destino: Path) -> list[dict[str, str]]:
-    subtipos = {l["id_documento"]: (l.get("tipo", ""), l.get("subtipo", "")) for l in _ler_csv(classificacao)}
+    subtipos = {l["id_documento"]: (l.get("tipo", ""), l.get("subtipo", ""), l.get("alertas", ""))
+                for l in _ler_csv(classificacao)}
     ligados: dict[tuple[str, str], list[str]] = defaultdict(list)
     em_revisao: Counter[tuple[str, str]] = Counter()
     for doc in _ler_csv(associacao_csv):
@@ -91,12 +99,12 @@ def executar(associacao_csv: Path, classificacao: Path, espelho_csv: Path, desti
     for lote, registros in registros_por_lote(_ler_csv(espelho_csv)).items():
         for r in registros:
             ids = ligados.get((lote, r["contador"]), [])
-            docs = [subtipos.get(i, ("", "")) for i in ids]
+            docs = [subtipos.get(i, ("", "", "")) for i in ids]
             saida.append({
                 "lote": lote, "contador": r["contador"], "grupo": r.get("grupo", ""),
                 "forma_pgto": r.get("forma_pgto", ""),
                 "status": status_titulo(r, docs),
-                "documentos": " ".join(ids), "tipos": " ".join(sorted({t for t, _ in docs})),
+                "documentos": " ".join(ids), "tipos": " ".join(sorted({d[0] for d in docs})),
                 "em_revisao": str(em_revisao[(lote, r["contador"])]), "versao_regras": VERSAO_REGRAS,
             })
     if saida:

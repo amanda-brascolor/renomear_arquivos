@@ -1,7 +1,7 @@
 # Relatório — Classificação documental (etapa 3)
 
 Data: 08/12/2026
-Versão das regras: `2026-12-14.1` (ajuste da seção 12 sobre a `2026-12-08.4`)
+Versão das regras: `2026-12-14.2` (ajustes das seções 12 e 13 sobre a `2026-12-08.4`)
 Módulo: `classificacao_documental.py` · Execução: `classificar_amostra.py` · Cache de textos: `cache_textos.py`
 Saída interna (fora do Git): `diagnostico_classificacao_documental.csv`
 
@@ -196,3 +196,27 @@ No leiaute de crédito de salário, o campo "Finalidade" vem vazio e o leitor de
 - Testes: 4 novos casos sintéticos; suíte completa com 196 testes aprovados.
 
 **Ainda falta (KAN-123):** analisar os comprovantes de transferência com nome sem `COMP.` (9 por mês) e conferir o tipo detalhado com a planilha da seção 10.
+
+## 13. Divergências restantes e decisões de 14/12/2026 (`2026-12-14.2`)
+
+Depois do ajuste da seção 12, sobraram 31 documentos em que o tipo e a marca `COMP.` do nome discordam:
+
+| Grupo | Jan | Fev | Leitura |
+|---|---|---|---|
+| Comprovante evidente (Pix, transferência, boleto) com nome sem `COMP.` | 11 | 14 | classificador certo; o nome manual não marcou `COMP.` (muitas vezes é o nome de uma pessoa) |
+| PDF com cobrança e comprovante juntos | 3 | 1 | decisão 1 abaixo |
+| Tela "Boleto DDA" nomeada como comprovante | 2 | 0 | decisão 2 abaixo |
+
+**Decisões da área (14/12/2026)**
+
+1. **PDF com cobrança e comprovante juntos vale como os dois.** O tipo é o da cobrança, que é como 10 dos 12 casos foram nomeados à mão. O alerta `CONTEM_COMPROVANTE` faz o título contar como comprovado na conferência por título. Antes esses arquivos ficavam em conflito de tipos. Se o arquivo junta comprovante e um documento que não é cobrança (ex.: aviso de férias), o conflito continua.
+2. **A tela "Boleto DDA" vale como comprovante quando não há outro.** Ela continua classificada como cobrança: 82 de 84 telas foram nomeadas assim. Na conferência por título, o título sem outro comprovante e com tela DDA recebe o status próprio `COMPROVADO_DDA`, para ficar visível.
+
+**Resultado**
+
+- Classificação: 10 documentos saíram do conflito para o tipo da cobrança (5 em janeiro, 5 em fevereiro), todos coerentes com o nome manual. Nenhuma outra mudança.
+- Conferência por título: 7 títulos de Encontro de Contas passaram a ter comprovante reconhecido (4 em janeiro, 3 em fevereiro). Nenhum título caiu em `COMPROVADO_DDA` nesses meses: quem tem tela DDA também tem outro comprovante.
+- Associação: sem mudança.
+- Testes: 200 aprovados.
+
+**Achado para o OCR (KAN-218).** Em 2 PDFs compostos, a nota fiscal não foi reconhecida porque a página tem uma camada de texto do scanner ilegível. O projeto trata essa camada como texto digital e não aplica o OCR. Contagem aproximada: 62 páginas (55 documentos) em janeiro e 30 páginas (21 documentos) em fevereiro, quase todas notas fiscais.

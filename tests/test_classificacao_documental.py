@@ -83,9 +83,9 @@ class TestEstados(unittest.TestCase):
         self.assertEqual(classificar("").estado, cd.INCONCLUSIVO)
 
     def test_dois_tipos_vao_para_revisao(self):
-        resultado = classificar(COMPROVANTE_PIX + "\nDANFE")
+        resultado = classificar("DANFE\nRelatório de faturas")
         self.assertEqual(resultado.estado, cd.REVISAO_MANUAL)
-        self.assertEqual(resultado.tipos_candidatos, (cd.COMPROVANTE_TRANSFERENCIA, cd.NOTA_FISCAL))
+        self.assertEqual(resultado.tipos_candidatos, (cd.FATURA, cd.NOTA_FISCAL))
         self.assertIn("CONFLITO_ENTRE_TIPOS", resultado.motivos)
 
     def test_arquivo_composto_boleto_e_principal(self):
@@ -99,9 +99,20 @@ class TestEstados(unittest.TestCase):
         resultado = classificar("Recibo do pagador\nDANFE", "CODIGO_PAGAMENTO:1", "NAO_CONFIAVEL")
         self.assertEqual((resultado.tipo, resultado.estado), (cd.BOLETO_COBRANCA, cd.REVISAO_MANUAL))
 
-    def test_boleto_junto_de_comprovante_continua_em_conflito(self):
+    def test_boleto_junto_de_comprovante_vale_como_os_dois(self):
+        # Decisao de 14/12/2026: tipo da cobranca, com alerta de comprovante junto.
         resultado = classificar("Recibo do pagador\n" + COMPROVANTE_BOLETO, "CODIGO_PAGAMENTO:2", "SEM_OCR")
-        self.assertEqual(resultado.estado, cd.REVISAO_MANUAL)
+        self.assertEqual((resultado.tipo, resultado.estado), (cd.BOLETO_COBRANCA, cd.IDENTIFICADO))
+        self.assertIn("CONTEM_COMPROVANTE:COMPROVANTE_PAGAMENTO_BOLETO", resultado.alertas)
+
+    def test_nota_fiscal_com_comprovante_junto(self):
+        resultado = classificar("DANFE\n" + COMPROVANTE_PIX, "", "SEM_OCR")
+        self.assertEqual((resultado.tipo, resultado.estado), (cd.NOTA_FISCAL, cd.IDENTIFICADO))
+        self.assertIn("CONTEM_COMPROVANTE:COMPROVANTE_TRANSFERENCIA", resultado.alertas)
+        self.assertTrue(any(e.startswith("comprovante junto") for e in resultado.evidencias))
+
+    def test_comprovante_com_documento_que_nao_e_cobranca_continua_em_conflito(self):
+        resultado = classificar(FERIAS + "\n" + COMPROVANTE_PIX, "", "SEM_OCR")
         self.assertIn("CONFLITO_ENTRE_TIPOS", resultado.motivos)
 
     def test_conta_de_consumo_e_subtipo_de_comprovante(self):
