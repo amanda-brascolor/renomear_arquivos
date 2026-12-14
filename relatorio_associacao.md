@@ -117,7 +117,19 @@ Detalhe dos 8 prováveis erros do gabarito:
 - **2 comprovantes:** o código de barras e o fornecedor no texto são de outro título.
 - **1 nota fiscal:** o nome e o valor no texto são de outro prestador.
 
-**Precisão corrigida:** se os 8 forem mesmo erros do gabarito, sobram 6 erros da regra em 705 decisões, ou seja, **99,1% de precisão**. Para confirmar, alguém precisa abrir esses 8 PDFs (lista interna, fora do Git).
+**Conferência da área (14/12/2026):** os 8 PDFs foram abertos.
+
+| Resultado da conferência | Casos |
+|---|---:|
+| Erro na renomeação manual: a regra estava certa | 5 |
+| Arquivo errado anexado na pasta (já substituído pelo correto): a regra estava certa | 2 |
+| Nome manual correto: **erro da regra** | 1 |
+
+Os arquivos já foram corrigidos nas pastas de fevereiro. O 1 caso de erro da regra envolve dois boletos de frete de mesmo valor e mesmo fornecedor: o documento cita o nº da NF do outro título.
+
+**Precisão confirmada em fevereiro:** 698 certos e 7 erros da regra em 705 decisões, ou seja, **99,0%**. Sobre os 822 documentos, são 84,9% certos, 0,9% errados e 14,2% em revisão.
+
+A medição do CSV continua com os números brutos (98,0%), porque usa os nomes de antes da correção. Uma nova rodada de fevereiro, com as pastas corrigidas, deve chegar aos números confirmados.
 
 **Padrão a observar:** associações decididas **só pelo valor**, quando o valor é redondo e menor que R$ 1.000. Nos dois meses foram 5 acertos e 3 erros. Mandar esses casos para revisão evitaria os 3 erros e custaria 5 acertos. A amostra é pequena, e fevereiro deixaria de ser um teste independente se a regra fosse ajustada com base nele, então a mudança fica como proposta.
 
