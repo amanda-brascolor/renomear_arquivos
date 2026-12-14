@@ -99,7 +99,27 @@ Por tipo, em fevereiro:
 | Aviso/recibo de férias | 4 | 0 | 0 |
 | Administrativo interno / fatura | 2 | 0 | 15 |
 
-Os erros de fevereiro ainda não foram analisados um a um. Como em janeiro, parte deles pode ser falha da renomeação manual.
+### Análise dos 14 erros de fevereiro (14/12/2026)
+
+Cada erro foi conferido contra o texto do documento e os títulos envolvidos.
+
+| Causa | Erros | Evidência |
+|---|---:|---|
+| **Provável erro do gabarito manual** | **8** | O documento traz o nº da NF, o código de barras ou o fornecedor e a soma do título **escolhido pela regra**, e nada do título do nome manual |
+| Valor coincidente, sem outra evidência | 3 | Valor redondo e baixo (ex.: R$ 50,00, R$ 400,00) que aparece no documento por acaso |
+| Imposto retido citado na nota fiscal | 1 | A NF de serviço mostra o ISS retido, que é outro título do `_ESPELHO` |
+| Adiantamento de 13º | 1 | O documento cita o valor de outro lançamento de 13º do mesmo lote |
+| Valor próximo de outro fornecedor | 1 | Caso isolado, sem padrão claro |
+
+Detalhe dos 8 prováveis erros do gabarito:
+- **3 boletos de frete de mesmo valor e mesmo fornecedor:** o nº da NF no texto é o do título escolhido, não o do nome manual.
+- **2 comprovantes de depósito de fretes** (arquivos de faixa): os nomes de duas transportadoras parecem trocados. A soma e o fornecedor do texto batem com a faixa escolhida.
+- **2 comprovantes:** o código de barras e o fornecedor no texto são de outro título.
+- **1 nota fiscal:** o nome e o valor no texto são de outro prestador.
+
+**Precisão corrigida:** se os 8 forem mesmo erros do gabarito, sobram 6 erros da regra em 705 decisões, ou seja, **99,1% de precisão**. Para confirmar, alguém precisa abrir esses 8 PDFs (lista interna, fora do Git).
+
+**Padrão a observar:** associações decididas **só pelo valor**, quando o valor é redondo e menor que R$ 1.000. Nos dois meses foram 5 acertos e 3 erros. Mandar esses casos para revisão evitaria os 3 erros e custaria 5 acertos. A amostra é pequena, e fevereiro deixaria de ser um teste independente se a regra fosse ajustada com base nele, então a mudança fica como proposta.
 
 ## 3. Análise dos erros (janeiro)
 
