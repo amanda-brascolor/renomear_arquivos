@@ -6,7 +6,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from inventario_documental import (
-    faixa_qualidade_ocr, linhas_descritivas, linhas_iniciais, origem_do_texto, resumir_codigos,
+    camada_ilegivel, faixa_qualidade_ocr, linhas_descritivas, linhas_iniciais, origem_do_texto, resumir_codigos,
 )
 
 
@@ -30,6 +30,23 @@ class TestOrigem(unittest.TestCase):
         self.assertEqual(origem_do_texto(0, 1, 0), "ocr")
         self.assertEqual(origem_do_texto(1, 1, 1), "digital+ocr+sem_texto")
         self.assertEqual(origem_do_texto(0, 0, 0), "sem_paginas")
+
+
+class TestCamadaIlegivel(unittest.TestCase):
+    def test_texto_legivel(self):
+        texto = "Nota fiscal de servico emitida em 10/01/2026 com valor total de R$ 1.234,56 " * 2
+        self.assertFalse(camada_ilegivel(texto))
+
+    def test_simbolos_soltos(self):
+        texto = "|°LeLD;='p:: ^°s°:mE];:; L^Cs I pr\"¥`ft ,`)VnRN^r)I)R __+_ ` , ,. I)I '\\9-` " * 2
+        self.assertTrue(camada_ilegivel(texto))
+
+    def test_palavras_soltas_sem_nenhuma_palavra_comum(self):
+        texto = "XQRT ZWEQ PLMN KJHG ASDF QWER TYUI ZXCV BNML POIU LKJH MNBV QAZX WSXE EDCR RFVT"
+        self.assertTrue(camada_ilegivel(texto))
+
+    def test_texto_curto_nao_e_avaliado(self):
+        self.assertFalse(camada_ilegivel("^`~ ;;; |||"))
 
 
 class TestLinhas(unittest.TestCase):

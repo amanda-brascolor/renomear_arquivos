@@ -300,6 +300,36 @@ A regra 4 do projeto manda procurar o par também nos dias vizinhos. Antes de im
 
 Os 33 documentos dos dias 24 a 26 de fevereiro ficam sem associação porque esses dias **não têm `_ESPELHO`** na pasta. A solução é obter esses arquivos, não procurar nos vizinhos.
 
+## 2.8. Camada de texto ilegível: OCR somado ao texto (14/12/2026, KAN-218, adotado)
+
+**Problema.** Alguns scanners gravam no PDF uma camada de texto que existe mas não se lê. Como a página "tem texto", o projeto a tratava como digital e não aplicava o OCR. Isso escondia sobretudo notas fiscais.
+
+**Regra adotada** (`inventario_documental.py`):
+
+- `camada_ilegivel` aponta a página com pelo menos 15 palavras em que menos da metade é bem formada, ou que tem menos de 3 palavras comuns ("de", "valor", "nota", "cnpj"...).
+- Essas páginas também passam pelo OCR (300 DPI). O texto do OCR é **somado** ao original, e a origem da página fica `digital_ocr`.
+- A confiança desse OCR não entra na `qualidade_ocr` do documento.
+- Caches antigos são atualizados com `cache_textos.py --atualizar-camada-ilegivel`.
+
+**Por que somar.** No experimento, substituir o texto perdia valores ainda legíveis na camada original: +8 certos, mas 8 certos iam para revisão.
+
+| Variante (experimento, só etapa 1) | Classificação | Associação |
+|---|---|---|
+| OCR substitui o texto | +17 NF reconhecidas; 8 vão para revisão | +8 certos; 8 certos → revisão; 1 → errado |
+| OCR somado ao texto | +17 NF reconhecidas; 5 vão para revisão | +9 certos; 1 → errado |
+
+**Resultado no fluxo completo** (71 documentos únicos atualizados no cache: 55 de janeiro e 16 de fevereiro; os demais repetem arquivos de janeiro):
+
+| | Janeiro | Fevereiro |
+|---|---|---|
+| NF antes sem tipo, agora reconhecidas | 18 | 2 |
+| NF que vão para revisão (o OCR revelou DACTE junto de DANFE) | 2 | 3 |
+| Associação: revisão → certo | 8 | 1 |
+| Associação: certo → errado | 0 | 1 |
+| Gabarito (certo / errado / revisão) | 957 / 15 / 158 (antes 949 / 15 / 166) | 733 / 14 / 111 (antes 733 / 13 / 112) |
+
+O erro novo de fevereiro: o OCR leu um valor que bate com outro título do lote, e esse único candidato tomou o lugar da associação certa por parcela de NF. A conferência por título mudou em 1 título de janeiro (Encontro de Contas passou a ter comprovante).
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**

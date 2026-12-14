@@ -34,6 +34,28 @@ DPI_OCR = 300
 CONF_UTILIZAVEL = 90.0
 CONF_CONFERIR = 85.0
 
+# Camada de texto ilegivel (14/12/2026, KAN-218): alguns scanners gravam uma camada
+# de texto que existe mas nao se le. Essas paginas tambem passam pelo OCR, e o
+# texto do OCR e SOMADO ao original (substituir perdia valores ainda legiveis).
+# As confiancas desse OCR nao entram na qualidade_ocr: o texto base segue digital.
+ORIGEM_DIGITAL_COM_OCR = "digital_ocr"
+_TOKEN_BEM_FORMADO = re.compile(r"[A-Za-zÀ-ú]{2,}[.,:;]?|[\d.,/:-]+")
+_PALAVRAS_COMUNS = re.compile(
+    r"\b(de|da|do|e|a|o|valor|data|nota|fiscal|total|cnpj|pagamento|banco|conta|ltda|emissao|vencimento)\b",
+    re.IGNORECASE)
+MIN_TOKENS_CAMADA = 15
+MIN_PROPORCAO_BEM_FORMADOS = 0.5
+MIN_PALAVRAS_COMUNS = 3
+
+
+def camada_ilegivel(texto: str) -> bool:
+    """Texto digital que existe mas nao se le (ex.: camada de texto ruim do scanner)."""
+    tokens = texto.split()
+    if len(tokens) < MIN_TOKENS_CAMADA:
+        return False
+    bons = sum(1 for t in tokens if _TOKEN_BEM_FORMADO.fullmatch(t))
+    return bons / len(tokens) < MIN_PROPORCAO_BEM_FORMADOS or len(_PALAVRAS_COMUNS.findall(texto)) < MIN_PALAVRAS_COMUNS
+
 # Termos que costumam compor a descricao do tipo do documento. Servem apenas
 # para selecionar linhas a inspecionar; nao determinam o tipo.
 TERMOS_DESCRITIVOS = re.compile(
@@ -132,6 +154,11 @@ def textos_por_pagina(caminho: Path, tesseract: Path | None) -> tuple[list[str],
     try:
         for indice, digital in enumerate(digitais):
             if len(re.sub(r"\s", "", digital)) >= MIN_CARACTERES_TEXTO_DIGITAL:
+                if documento is not None and camada_ilegivel(digital):
+                    imagem = documento[indice].render(scale=DPI_OCR / 72).to_pil().convert("L")
+                    textos.append(digital + "\n" + _ocr(tesseract, imagem)[0])
+                    origens.append(ORIGEM_DIGITAL_COM_OCR)
+                    continue
                 textos.append(digital)
                 origens.append("digital")
             elif documento is not None:
@@ -164,10 +191,11 @@ def inventariar(caminho: Path, id_documento: str, tesseract: Path | None) -> Ite
         id_documento=id_documento,
         arquivo=caminho.name,
         paginas=len(textos),
-        paginas_texto_digital=contagem["digital"],
+        paginas_texto_digital=contagem["digital"] + contagem[ORIGEM_DIGITAL_COM_OCR],
         paginas_ocr=contagem["ocr"],
         paginas_sem_texto=contagem["sem_texto"],
-        origem_texto=origem_do_texto(contagem["digital"], contagem["ocr"], contagem["sem_texto"]),
+        origem_texto=origem_do_texto(contagem["digital"] + contagem[ORIGEM_DIGITAL_COM_OCR], contagem["ocr"],
+                                     contagem["sem_texto"]),
         ocr_conf_minima=conf_minima,
         qualidade_ocr=faixa_qualidade_ocr(conf_minima),
         codigos_validos=validos,
