@@ -278,6 +278,28 @@ Foram analisados os documentos que ainda ficam em revisão por **não terem nenh
 
 **Conclusão:** esses erros vêm de coincidência de valor quando o título certo não deixa evidência legível no documento. É um limite conhecido da abordagem, já refletido na precisão medida.
 
+## 2.7. Busca em lotes vizinhos: medido, sem caso real (14/12/2026, KAN-217)
+
+A regra 4 do projeto manda procurar o par também nos dias vizinhos. Antes de implementar, medi se isso acontece nos dados.
+
+**Onde estão os títulos.** Para cada arquivo com contador único no nome manual, foi conferido se o título com esse contador no `_ESPELHO` bate com o nº da NF ou o fornecedor do nome:
+
+| Mês | Título no próprio dia | Título só num dia vizinho | Nome sem NF/fornecedor reconhecível | Lote sem `_ESPELHO` |
+|---|---|---|---|---|
+| Janeiro | 931 | **0** | 85 | 0 |
+| Fevereiro | 746 | **0** | 54 | 33 |
+
+**Simulação.** Os documentos em revisão (sem valor ou em empate) e os sem `_ESPELHO` foram associados contra os lotes vizinhos:
+
+| Janela | Certo | Só o contador bate | Errado | Mais de um vizinho | Nada |
+|---|---|---|---|---|---|
+| 1 lote para cada lado | 1 | 3 | 29 | 3 | 230 |
+| 2 lotes para cada lado | 1 | 2 | 22 | 19 | 222 |
+
+**Conclusão:** em janeiro e fevereiro o documento sempre está no dia do título. A busca nos vizinhos só encontra coincidências de valor. **Não implementada.**
+
+Os 33 documentos dos dias 24 a 26 de fevereiro ficam sem associação porque esses dias **não têm `_ESPELHO`** na pasta. A solução é obter esses arquivos, não procurar nos vizinhos.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
