@@ -13,7 +13,11 @@ o titulo a que ele pertence, usando apenas o CONTEUDO do documento:
    paginas identifica o lancamento unico; sem soma batendo -> revisao;
 4. documento composto (ex.: fretes): se nenhum titulo isolado bate, procura uma
    UNICA sequencia de titulos consecutivos do mesmo fornecedor cuja soma de
-   valores aparece no documento.
+   valores aparece no documento;
+5. NF parcelada: a nota traz o valor total, e o titulo e uma parcela
+   ("NF/parcela" no _ESPELHO). Se nenhum valor do lote aparece no documento
+   e o numero de uma UNICA parcela do lote aparece, associa a essa parcela
+   (ASSOCIADO_PARCELA).
 
 Resultado por documento: ASSOCIADO (um titulo), ASSOCIADO_FAIXA (titulos
 consecutivos), REVISAO_LOTE_COMPROVANTES, REVISAO_EMPATE (varios titulos empatados) ou REVISAO_SEM_VALOR
@@ -53,12 +57,13 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-14.1"
+VERSAO_REGRAS = "2026-12-14.2"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
 ASSOCIADO_PAR = "ASSOCIADO_PAR"
-ASSOCIADOS = frozenset({"ASSOCIADO", "ASSOCIADO_FAIXA", "ASSOCIADO_PAR"})
+ASSOCIADO_PARCELA = "ASSOCIADO_PARCELA"
+ASSOCIADOS = frozenset({"ASSOCIADO", "ASSOCIADO_FAIXA", "ASSOCIADO_PAR", "ASSOCIADO_PARCELA"})
 REVISAO_DIVERGENCIA = "REVISAO_DIVERGENCIA"
 FAIXA_MAXIMA = 60
 REVISAO_EMPATE = "REVISAO_EMPATE"
@@ -69,6 +74,7 @@ SEM_TEXTO = "SEM_TEXTO"
 
 RE_VALOR_TEXTO = re.compile(r"(?<![\d.,])\d{1,3}(?:\.\d{3})*,\d{2}(?![\d,])")
 RE_DIGITOS = re.compile(r"\d{3,}")
+RE_NF_PARCELA = re.compile(r"\s*(\d{3,})\s*/\s*(\d{1,2})\s*")  # ex.: 000024248/2 (nao 01/2026)
 # Palavras comuns em razao social: nao distinguem um fornecedor de outro.
 PALAVRAS_GENERICAS = frozenset(
     "ltda comercio industria industrial ind servicos servico brasil grafica graficos "
@@ -207,6 +213,19 @@ def associar_faixa(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> 
     return achadas[0] if len(achadas) == 1 else ()
 
 
+def numero_parcela(registro: dict[str, str]) -> str:
+    """Numero da NF (sem zeros a esquerda) se o titulo for uma parcela "NF/parcela"; senao vazio."""
+    m = RE_NF_PARCELA.fullmatch(registro.get("nro_nf", ""))
+    numero = m.group(1).lstrip("0") if m else ""
+    return numero if len(numero) >= 3 else ""
+
+
+def associar_parcela(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> int | None:
+    """Unica parcela do lote cujo numero de NF aparece no documento."""
+    achadas = [int(r["contador"]) for r in registros if (n := numero_parcela(r)) and n in ev.numeros]
+    return achadas[0] if len(achadas) == 1 else None
+
+
 def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associacao:
     if ev.soma_paginas is not None:
         # Varios comprovantes num PDF e um unico lancamento no _ESPELHO (ex.: folha).
@@ -224,6 +243,9 @@ def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associ
         faixa = associar_faixa(ev, registros)
         if faixa:
             return Associacao(ASSOCIADO_FAIXA, evidencias=frozenset({"soma"}), faixa=faixa)
+        parcela = associar_parcela(ev, registros)
+        if parcela is not None:
+            return Associacao(ASSOCIADO_PARCELA, parcela, frozenset({"nf_parcela"}))
         return Associacao(REVISAO_SEM_VALOR)
     candidatos.sort(key=lambda c: (-_desempate(c[1]), c[0]))
     contadores = tuple(c[0] for c in candidatos)

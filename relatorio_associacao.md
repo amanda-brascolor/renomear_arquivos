@@ -185,6 +185,26 @@ Lista interna para conferência, fora do Git: `diagnostico_conferir_pares.csv` (
 
 **Pendência registrada:** empates entre títulos do mesmo fornecedor e do mesmo valor, sem código de barras no documento. Ficam em revisão por enquanto e serão tratados depois, com extrato bancário ou regra de negócio.
 
+## 2.3. NF parcelada (regras `2026-12-14.2`)
+
+**Problema:** a nota fiscal traz o valor total, mas no `_ESPELHO` o título é uma parcela, como "000024248/2". Nenhum valor do lote aparece no documento, e ele ia para revisão.
+
+**Regra:** se nenhum valor do lote aparece no documento, o sistema procura o número das NFs parceladas do lote. Se encontra **exatamente uma**, associa o documento a essa parcela (`ASSOCIADO_PARCELA`).
+- Só conta o formato `NF/parcela`, com NF de 3 ou mais dígitos e parcela de 1 ou 2 dígitos. Competências como "01/2026" ficam de fora.
+- A regra é um último recurso. Ela entra depois do valor e da faixa e não muda nenhuma decisão anterior.
+
+**Por que só parceladas:** o mesmo critério aplicado a NFs sem parcela e a comprovantes errava muito. Nos comprovantes de janeiro foram 21 erros e nenhum acerto, porque números parecidos com NF aparecem neles por acaso. Já nas parceladas, a NF acertou 35 de 36 casos em janeiro e 30 de 31 em fevereiro.
+
+| | Janeiro | Fevereiro |
+|---|---:|---:|
+| Associados pela parcela | 39 certos, 0 errados | 37 certos, 1 errado |
+| Certos | 841 → **880 (83,3%)** | 696 → **733 (89,3%)** |
+| Errados | 14 (1,3%) | 12 → 13 (1,6%) |
+| Em revisão | 19,0% → **15,3%** | 13,8% → **9,1%** |
+| Precisão | 98,4% | 98,3% |
+
+O erro de fevereiro é um documento que cita a NF de outra parcela do mesmo fornecedor.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**

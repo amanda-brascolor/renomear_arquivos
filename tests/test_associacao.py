@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from associacao import (
-    ASSOCIADO, ASSOCIADO_FAIXA, ASSOCIADO_PAR, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
+    ASSOCIADO, ASSOCIADO_FAIXA, ASSOCIADO_PAR, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
     REVISAO_DIVERGENCIA, SEM_PAR, DocumentoLote, verificar_pares, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
     SEM_ESPELHO, Associacao, soma_por_pagina,
     EvidenciasDocumento, associar, associar_faixa, comparar, executar, extrair_evidencias,
@@ -156,6 +156,28 @@ class GabaritoTests(unittest.TestCase):
         self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 4), "01-03 Fretes.pdf"), ("1 2 3", "ERRADO"))
         self.assertEqual(resultado_gabarito(Associacao(REVISAO_EMPATE), "03 Gama.pdf"), ("3", "REVISAO"))
         self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO, 1), "scanner (61).pdf"), ("", "SEM_GABARITO"))
+
+
+class ParcelaTests(unittest.TestCase):
+    def test_numero_parcela_aceita_so_nf_barra_parcela(self):
+        self.assertEqual(numero_parcela(reg(1, "1,00", nf="000024248/2")), "24248")
+        self.assertEqual(numero_parcela(reg(1, "1,00", nf="01/2026")), "")    # competencia, nao parcela
+        self.assertEqual(numero_parcela(reg(1, "1,00", nf="000024248")), "")  # sem parcela
+        self.assertEqual(numero_parcela(reg(1, "1,00", nf="12/3")), "")       # numero curto demais
+
+    def test_sem_valor_associa_a_parcela_unica(self):
+        regs = [reg(1, "500,00", nf="000777123/1"), reg(2, "300,00", nf="000888456/2")]
+        a = associar(ev(valores=["800.00"], numeros=["888456"]), regs)
+        self.assertEqual((a.status, a.contador, a.evidencias), (ASSOCIADO_PARCELA, 2, frozenset({"nf_parcela"})))
+
+    def test_duas_parcelas_no_documento_vai_para_revisao(self):
+        regs = [reg(1, "500,00", nf="000777123/1"), reg(2, "300,00", nf="000888456/2")]
+        self.assertEqual(associar(ev(numeros=["777123", "888456"]), regs).status, REVISAO_SEM_VALOR)
+
+    def test_valor_unico_tem_precedencia_sobre_parcela(self):
+        regs = [reg(1, "500,00", nf="000777123/1"), reg(2, "300,00", nf="000888456/2")]
+        a = associar(ev(valores=["500.00"], numeros=["888456"]), regs)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO, 1))
 
 
 COD_A = "1" * 44
