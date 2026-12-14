@@ -232,6 +232,52 @@ Com um comprovante associado (ou um cheque, nos caixas), o título fica `COMPROV
 
 Saída interna, fora do Git: `diagnostico_titulos.csv`. Ainda não tratado: contrato como comprovante, extrato e tarifa (a confirmar com a área).
 
+## 2.5. Recibos, documentos internos e não identificados: testado e não adotado (14/12/2026)
+
+Foram analisados os documentos que ainda ficam em revisão por **não terem nenhum valor do lote no texto** (72 em janeiro, 24 em fevereiro, com gabarito). Os empates desses tipos são de títulos do mesmo fornecedor e do mesmo valor, que entram na pendência adiada (seção 2.2).
+
+| Hipótese testada | Janeiro | Fevereiro | Decisão |
+|---|---|---|---|
+| Valor escrito em outro formato (sem milhar, ponto decimal, sem centavos) | 5 casos | 0 | ganho irrelevante |
+| Valor do título = soma, diferença, dobro ou metade de valores do documento | 7 casos, sem padrão | 1 | não adotar |
+| Parcela igual: valor do título × 2 a 12 aparece no documento, com fornecedor | 4 certos, 2 errados | 1 certo | precisão insuficiente |
+| Fornecedor que aparece no texto e tem um único título no lote | 21 certos, 16 errados | 7 certos, 1 errado | precisão insuficiente |
+
+**Por que esses documentos ficam sem valor:**
+- em parte deles **não há nenhum valor** legível no texto (10 em janeiro, 6 em fevereiro);
+- muitos são **imagens com OCR não confiável** (22 em janeiro, 8 em fevereiro), em que o valor existe no papel mas não foi lido;
+- nos demais, o documento traz outro valor (por exemplo, o total de uma nota cujo título é só uma parte), sem uma relação fixa com o valor do título.
+
+**Caminhos possíveis, fora da associação:** melhorar o OCR dessas imagens (é o que mais pode ajudar) ou usar uma fonte externa, como o extrato bancário. Por enquanto, esses documentos continuam indo para revisão.
+
+## 2.6. OCR melhor e regra de fornecedor: medido, nada mudou (14/12/2026, KAN-218)
+
+**OCR.** Foram refeitas as páginas por OCR dos 59 documentos `REVISAO_SEM_VALOR` com gabarito (48 em janeiro, 11 em fevereiro). Nada foi gravado no cache.
+
+| Configuração | Valor do título aparece no texto | Associação: certo / errado / revisão |
+|---|---|---|
+| Atual (300 DPI, `--psm 3`) | 0 | — |
+| 400 DPI, `--psm 3` | 8 | **9 / 1 / 49** |
+| 400 DPI, `--psm 6` | — | 8 / 1 / 50 |
+| 300 DPI, `--psm 6` (leitura em blocos) | 12 | 6 / 1 / 52 |
+| Binarizada (Otsu) | 3 | — |
+| Melhor de 4 rotações | 3 | — |
+| Rotação pelo Tesseract (OSD) | 0 | — |
+
+- A leitura em blocos acha mais valores, mas eles batem com vários títulos do dia e o documento continua em empate.
+- Usar o texto novo no lugar do atual ou somado a ele dá o mesmo resultado.
+- O melhor ganho (400 DPI) é de 9 documentos, menos de 1% do total dos dois meses, com 1 erro e OCR mais lento.
+- Mudar o padrão exigiria rodar os dois meses inteiros, porque esta medição cobre só a etapa 1 e só os documentos sem valor. **Não adotado por enquanto.**
+
+**O erro e a regra de fornecedor.** A primeira leitura foi que o erro vinha da evidência de fornecedor, que compara uma palavra só do nome (os dois fornecedores têm um primeiro nome em comum). Isso não se confirmou:
+
+- o título escolhido era o **único candidato pelo valor**, e a regra associa esse candidato com ou sem fornecedor;
+- dos 19 erros atuais que têm a evidência de fornecedor, 14 tinham um único candidato pelo valor e 5 são empates entre títulos do mesmo fornecedor;
+- exigir todas as palavras do nome alteraria só 2 casos, que continuariam associados: **nenhum erro evitado**;
+- a contra-evidência (ir para revisão quando outro título do dia tem NF ou fornecedor no documento e o escolhido não tem a NF) derrubaria de 126 a 493 associações certas por mês para evitar de 3 a 8 erros. O nº da NF bate por acaso com números de muitos títulos.
+
+**Conclusão:** esses erros vêm de coincidência de valor quando o título certo não deixa evidência legível no documento. É um limite conhecido da abordagem, já refletido na precisão medida.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
