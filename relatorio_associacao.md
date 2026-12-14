@@ -205,6 +205,33 @@ Lista interna para conferência, fora do Git: `diagnostico_conferir_pares.csv` (
 
 O erro de fevereiro é um documento que cita a NF de outra parcela do mesmo fornecedor.
 
+## 2.4. Conferência por título: regras por grupo (`completude.py`)
+
+Depois da associação, cada título do `_ESPELHO` é conferido: ele tem o comprovante que precisa ter? As regras são **por grupo** do `_ESPELHO`, como a área decidiu em 10/12/2026:
+
+| Grupo | Regra | Status sem comprovante |
+|---|---|---|
+| Encontro de Contas | já foi pago antes; renomeia com os dados do `_ESPELHO` | `DISPENSADO_ENCONTRO` |
+| Caixa Financeiro, Fundo Fixo | o cheque conta como comprovante; sem cheque, não é exigido | `DISPENSADO_CAIXA` |
+| Qualquer grupo, débito em conta (C.Débito) | comprovante não exigido (decidido em 14/12/2026) | `DEBITO_EM_CONTA` |
+| Demais casos | precisa de comprovante | `SEM_COMPROVANTE` |
+
+Com um comprovante associado (ou um cheque, nos caixas), o título fica `COMPROVANTE_OK`.
+
+| Títulos | Janeiro | Fevereiro |
+|---|---:|---:|
+| Comprovante OK | 659 | 461 |
+| Dispensados (Encontro, caixas, débito em conta) | 127 | 85 |
+| Sem comprovante | 75 | 66 |
+| **Total** | 861 | 612 |
+
+**Conferência com o gabarito** (o nome manual marca "COMP." no comprovante):
+- **Nenhum título dispensado tinha comprovante na pasta,** nos dois meses. As regras por grupo batem com o que a área faz.
+- **Débito em conta:** a área decidiu dispensar o comprovante em todos os grupos. Quando o comprovante existe e está associado, o título continua `COMPROVANTE_OK`. No Bradesco Web, a maioria dos débitos em conta tem comprovante na pasta (18 de 20 em fevereiro); só a falta deixa de ser erro.
+- **Sem comprovante:** em janeiro, 57 dos 75 títulos têm comprovante na pasta, que a associação ainda não ligou (está em revisão). Em fevereiro, são 19 dos 66. Os demais (18 e 47) não têm arquivo marcado como comprovante: ou falta mesmo o comprovante, ou a marca "COMP." não foi posta no nome.
+
+Saída interna, fora do Git: `diagnostico_titulos.csv`. Ainda não tratado: contrato como comprovante, extrato e tarifa (a confirmar com a área).
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
