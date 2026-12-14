@@ -177,11 +177,13 @@ Lista interna para conferência, fora do Git: `diagnostico_conferir_pares.csv` (
 | Em revisão | 201 (19,0%) | 113 (13,8%) |
 | **Precisão medida** | **98,4%** | **98,3%** |
 
-**Pendência em fevereiro: fretes da Protran (6 documentos).** Nesses arquivos foi corrigido só o final do nome, e o número do título continuou o mesmo. Só que a NF impressa em cada boleto é a do outro título:
-- o boleto nomeado 21 traz a NF do título 22, e o nomeado 22 traz a NF do título 21;
-- o boleto nomeado 36 traz a NF do título 34, com os dígitos da NF do nome invertidos.
+**Fretes da Protran em fevereiro (6 documentos): erro da regra, confirmado pela área.** Os nomes manuais estão corretos. Mesmo assim, cada um dos 3 boletos traz impressa a NF do título vizinho, que tem o mesmo valor e o mesmo fornecedor. A regra usou essa NF para desempatar e errou. Os 3 comprovantes herdaram o erro pelo código de barras.
 
-Os três comprovantes têm o mesmo código de barras dos boletos e seguem o mesmo título deles. Se a área confirmar a troca, fevereiro fica com 6 erros da regra em 708 decisões, ou seja, **99,2% de precisão**.
+**Precisão confirmada de fevereiro: 98,3%** (696 certos e 12 erros da regra em 708 decisões).
+
+**Lição:** com títulos de mesmo valor e mesmo fornecedor, a NF impressa no boleto pode não ser a do título no `_ESPELHO`. A herança pelo par repete o erro do boleto no comprovante. Vale reavaliar esse desempate pela NF quando houver mais casos.
+
+**Pendência registrada:** empates entre títulos do mesmo fornecedor e do mesmo valor, sem código de barras no documento. Ficam em revisão por enquanto e serão tratados depois, com extrato bancário ou regra de negócio.
 
 ## 3. Análise dos erros (janeiro)
 
