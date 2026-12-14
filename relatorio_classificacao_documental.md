@@ -1,7 +1,7 @@
 # Relatório — Classificação documental (etapa 3)
 
 Data: 08/12/2026
-Versão das regras: `2026-12-08.4`
+Versão das regras: `2026-12-14.1` (ajuste da seção 12 sobre a `2026-12-08.4`)
 Módulo: `classificacao_documental.py` · Execução: `classificar_amostra.py` · Cache de textos: `cache_textos.py`
 Saída interna (fora do Git): `diagnostico_classificacao_documental.csv`
 
@@ -165,3 +165,34 @@ Com a planilha preenchida, o próximo passo é medir o acerto por tipo e por est
 2. Decisões ainda em aberto da seção 7 (rescisão, documentos judiciais, pedido de compra e e-mail, 13º).
 3. Extração de campos por tipo (nome do funcionário em férias/13º, finalidade, códigos, datas e valores), com origem e confiança.
 4. Só depois, com autorização: associação (etapa 4).
+
+## 12. Conferência cobrança × comprovante e ajuste `2026-12-14.1` (KAN-123)
+
+**Objetivo da conferência (confirmado pela área em 14/12/2026):** o tipo do documento indica qual chave primária usar para associá-lo ao seu correspondente.
+
+**Medição automática.** Os nomes das pastas já renomeadas à mão marcam os comprovantes com `COMP.`. Isso confere a distinção cobrança × comprovante, mas não o tipo detalhado (ex.: boleto × nota fiscal). Entre os documentos com tipo atribuído, antes do ajuste:
+
+| Mês | Concordam com o nome | Divergem | Comprovantes (`COMP.`) sem tipo |
+|---|---|---|---|
+| Janeiro | 898 de 914 (98,2%) | 16 | 6 |
+| Fevereiro | 688 de 703 (97,9%) | 15 | 33 |
+
+**Causa dos 33 comprovantes de fevereiro sem tipo.** Todos têm texto digital; não é problema de OCR.
+
+| Leiaute | Docs | Causa | Ajuste |
+|---|---|---|---|
+| "Comprovante de Transação Bancária – Boletos de Cobrança" | 12 | a regra pedia "boleto" no singular | aceitar `boletos?` |
+| "Comprovante de Pagamento – Crédito em Conta Salário" | 20 | nenhuma regra para o leiaute | nova regra → comprovante de transferência |
+| E-mail de reembolso | 1 | não é comprovante bancário | nenhum |
+
+No leiaute de crédito de salário, o campo "Finalidade" vem vazio e o leitor de PDF cola o rótulo vizinho ("Valor (R$)"). Antes isso virava finalidade "outra". Agora o rótulo é ignorado e a finalidade fica **não informada**. A finalidade "folha" **não** é presumida pelo nome do produto: a regra continua sendo a finalidade declarada.
+
+**Resultado após o ajuste**
+
+- Fevereiro: os 32 documentos passaram a ter tipo, todos coerentes com a marca `COMP.` do nome. Nenhum outro documento mudou.
+- Janeiro: nenhuma mudança (sem regressão).
+- Associação: sem mudança (o tipo não entra na associação).
+- Conferência por título em fevereiro: comprovante reconhecido em 488 títulos (antes 461). Sem comprovante: 54 (antes 66).
+- Testes: 4 novos casos sintéticos; suíte completa com 196 testes aprovados.
+
+**Ainda falta (KAN-123):** analisar os comprovantes de transferência com nome sem `COMP.` (9 por mês) e conferir o tipo detalhado com a planilha da seção 10.

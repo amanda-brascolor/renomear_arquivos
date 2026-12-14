@@ -172,6 +172,28 @@ class TestFinalidade(unittest.TestCase):
         self.assertEqual(identificar_finalidade(normalizar_linhas("Finalidade: 5 - Aluguel"))[0], cd.FINALIDADE_OUTRA)
 
 
+class TestLeiautesFevereiro(unittest.TestCase):
+    """Leiautes que ficavam sem tipo em fevereiro/2026 (textos sinteticos)."""
+
+    def test_boletos_no_plural(self):
+        texto = "Comprovante de Transação Bancária\nBoletos de Cobrança\nData da operação: 01/02/2026\nValor: 10,00"
+        self.assertEqual(classificar(texto).tipo, cd.COMPROVANTE_PAGAMENTO_BOLETO)
+
+    def test_credito_em_conta_salario(self):
+        texto = ("Comprovante de Pagamento\nCrédito em Conta Salário\nNº de Controle: 123 | Autenticação Bancária:\n"
+                 "Funcionário: Pessoa Teste\nFinalidade: Valor (R$): 1.000,00")
+        resultado = classificar(texto, "", "SEM_OCR")
+        self.assertEqual(resultado.tipo, cd.COMPROVANTE_TRANSFERENCIA)
+        self.assertEqual(resultado.estado, cd.IDENTIFICADO)
+
+    def test_rotulo_de_valor_nao_e_finalidade(self):
+        texto = "Comprovante de Pagamento\nCrédito em Conta Salário\nFinalidade: Valor (R$): 1.000,00"
+        self.assertEqual(classificar(texto).finalidade, cd.FINALIDADE_NAO_INFORMADA)
+
+    def test_comprovante_de_pagamento_generico_continua_sem_tipo(self):
+        self.assertEqual(classificar("Comprovante de Pagamento\nValor 1,00").tipo, cd.NAO_IDENTIFICADO)
+
+
 class TestRegrasDaAmostraAmpliada(unittest.TestCase):
     def test_confirmacao_de_agendamento_nunca_e_comprovante(self):
         texto = ("Comprovante de Transação Bancária\nBoleto de Cobrança\nConfirmação de agendamento\n"

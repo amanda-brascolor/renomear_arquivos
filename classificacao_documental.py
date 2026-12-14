@@ -18,7 +18,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-VERSAO_REGRAS = "2026-12-08.4"
+VERSAO_REGRAS = "2026-12-14.1"
 
 IDENTIFICADO = "IDENTIFICADO"
 INCONCLUSIVO = "INCONCLUSIVO"
@@ -69,13 +69,17 @@ REGRAS: tuple[Regra, ...] = (
           r"\brecibo (de|do) (pagamento (de|do) )?(13 ?[oº°]?\.? ?salario|decimo terceiro)"),
     Regra("comprovante_darf", COMPROVANTE_PAGAMENTO_TRIBUTO, r"comprovante de pagamento (de )?(darf|gps|das\b|tributo)|comprovante de transacao banc.ria imposto"),
     Regra("comprovante_transacao_boleto", COMPROVANTE_PAGAMENTO_BOLETO,
-          r"comprovante de transacao banc.ria.{0,600}?boleto de cobran.a|boleto de cobran.a.{0,600}?comprovante de transacao banc.ria"),
+          # "boletos?": o leiaute de fev/2026 traz "Boletos de Cobranca" no plural.
+          r"comprovante de transacao banc.ria.{0,600}?boletos? de cobran.a|boletos? de cobran.a.{0,600}?comprovante de transacao banc.ria"),
     # Decisao de 08/12/2026: conta de consumo nao e tipo proprio; e subtipo
     # de comprovante de pagamento (pago por codigo de barras, como boleto).
     Regra("comprovante_conta_consumo", COMPROVANTE_PAGAMENTO_BOLETO,
           r"comprovante de transacao banc.ria agua, luz, telefone e gas", "CONTA_CONSUMO"),
     Regra("comprovante_transacao_transferencia", COMPROVANTE_TRANSFERENCIA,
           r"comprovante de transacao banc.ria.{0,800}?(\bpix\b|\bted\b|transferencia|pagamento de folha|finalidade)"),
+    # Leiaute de credito de salario (fev/2026): o produto nao declara a finalidade.
+    Regra("comprovante_credito_salario", COMPROVANTE_TRANSFERENCIA,
+          r"comprovante de pagamento credito em conta salario"),
     Regra("boleto_ficha", BOLETO_COBRANCA, r"recibo do (pagador|sacado)|ficha de compensacao"),
     Regra("boleto_pix", BOLETO_COBRANCA, r"pague (sua cobranca|agora) (via|com o seu) pix|\bboleto pix\b"),
     Regra("boleto_dda", BOLETO_COBRANCA, r"\bboleto dda\b|documento nao compensavel", "DDA"),
@@ -148,6 +152,8 @@ def _trecho(texto: str, inicio: int, fim: int, limite: int = 60) -> str:
 def identificar_finalidade(texto_linhas: str) -> tuple[str, tuple[str, ...]]:
     """Categoria da finalidade declarada e os trechos usados como evidencia."""
     trechos = [m.group(1).strip() for m in CAMPO_FINALIDADE.finditer(texto_linhas)]
+    # Campo vazio: o leitor de PDF cola o rotulo vizinho ("finalidade: valor (r$): ...").
+    trechos = [t for t in trechos if not t.startswith("valor")]
     trechos += [m.group(1).strip() for m in CAMPO_OPERACAO.finditer(texto_linhas)]
     if not trechos and re.search(r"pagamento de folha", texto_linhas):
         trechos = ["pagamento de folha"]
