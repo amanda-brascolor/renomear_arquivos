@@ -129,7 +129,13 @@ Os arquivos já foram corrigidos nas pastas de fevereiro. O 1 caso de erro da re
 
 **Precisão confirmada em fevereiro:** 698 certos e 7 erros da regra em 705 decisões, ou seja, **99,0%**. Sobre os 822 documentos, são 84,9% certos, 0,9% errados e 14,2% em revisão.
 
-A medição do CSV continua com os números brutos (98,0%), porque usa os nomes de antes da correção. Uma nova rodada de fevereiro, com as pastas corrigidas, deve chegar aos números confirmados.
+**Nova rodada com as pastas corrigidas (14/12/2026).** As regras não mudaram. O inventário reaproveitou os 838 conteúdos já lidos, e só o arquivo substituto foi processado.
+
+- 860 documentos, contra 861 antes: um arquivo saiu da pasta. Base com gabarito: 821.
+- Medido: 694 certos (84,5%), 9 errados (1,1%) e 118 em revisão (14,4%), com precisão de **98,7%**.
+- Dos 9 erros medidos, 2 são boletos de frete que a área confirmou como erro de nome, mas que ainda não foram renomeados. Os outros 7 são os erros da regra.
+- Sem esses 2, a precisão fica em **99,0%**, como na conferência.
+- A nota fiscal substituta foi para revisão: nenhum valor do lote foi encontrado nela, então a regra não associa.
 
 **Padrão a observar:** associações decididas **só pelo valor**, quando o valor é redondo e menor que R$ 1.000. Nos dois meses foram 5 acertos e 3 erros. Mandar esses casos para revisão evitaria os 3 erros e custaria 5 acertos. A amostra é pequena, e fevereiro deixaria de ser um teste independente se a regra fosse ajustada com base nele, então a mudança fica como proposta.
 
