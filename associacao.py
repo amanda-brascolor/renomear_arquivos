@@ -21,7 +21,8 @@ o titulo a que ele pertence, usando apenas o CONTEUDO do documento:
 6. Chave de acesso (15/12/2026): sem valor e sem parcela, o numero da NF tirado
    de uma chave de acesso VALIDA (44 posicoes, DV modulo 11) impressa no
    documento identifica um UNICO titulo do lote -> ASSOCIADO_CHAVE. O numero
-   solto no texto nao basta (coincide com outros numeros).
+   solto no texto nao basta (coincide com outros numeros). A chave tambem
+   vence um titulo ligado so pelo valor (sem NF nem codigo) - 15/12/2026.
 7. Valor com leitura tolerante (15/12/2026): ainda sem nada, aceita valores mal
    formatados pelo OCR ("1234,56", "1 234,56", "1.234.56", letras no lugar de
    digitos: O->0, l->1, S->5...). Um UNICO titulo com esse valor -> ASSOCIADO_TOLERANTE,
@@ -90,7 +91,7 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-15.6"
+VERSAO_REGRAS = "2026-12-15.7"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
@@ -354,6 +355,12 @@ def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associ
         return Associacao(REVISAO_SEM_VALOR)
     candidatos.sort(key=lambda c: (-_desempate(c[1]), c[0]))
     contadores = tuple(c[0] for c in candidatos)
+    # NF da chave de acesso vale mais que valor sem NF nem codigo (confirmado pela area em 15/12/2026:
+    # o valor coincidia com frete, imposto retido ou outro titulo do dia).
+    if not candidatos[0][1] & {"nf", "codigo"}:
+        pela_chave = [int(r["contador"]) for r in registros if _numeros_nf(r) & ev.nf_chave]
+        if len(pela_chave) == 1 and pela_chave[0] != candidatos[0][0]:
+            return Associacao(ASSOCIADO_CHAVE, pela_chave[0], frozenset({"chave_acesso"}), contadores)
     if len(candidatos) == 1 or _desempate(candidatos[0][1]) > _desempate(candidatos[1][1]):
         irmaos = _irmaos_so_pela_nf(candidatos, registros)
         if irmaos:
@@ -536,17 +543,34 @@ def registros_por_lote(linhas_espelho: list[dict[str, str]]) -> dict[str, list[d
     return lotes
 
 
-def resultado_gabarito(associacao: Associacao, nome_arquivo: str) -> tuple[str, str]:
-    """Compara com o prefixo do nome manual. So para medicao."""
-    manual = interpretar_nome_manual(nome_arquivo)
-    if manual is None:
-        return "", "SEM_GABARITO"
-    gabarito = " ".join(map(str, manual.contadores))
+def resultado_gabarito(associacao: Associacao, nome_arquivo: str,
+                       corrigido: tuple[int, ...] | None = None) -> tuple[str, str]:
+    """Compara com o prefixo do nome manual (ou com a correcao confirmada pela area). So para medicao."""
+    if corrigido:
+        contadores = corrigido
+    else:
+        manual = interpretar_nome_manual(nome_arquivo)
+        if manual is None:
+            return "", "SEM_GABARITO"
+        contadores = manual.contadores
+    gabarito = " ".join(map(str, contadores))
     if associacao.status not in ASSOCIADOS:
         return gabarito, "REVISAO"
     if associacao.faixa:
-        return gabarito, "CERTO" if set(associacao.faixa) == set(manual.contadores) else "ERRADO"
-    return gabarito, "CERTO" if associacao.contador in manual.contadores else "ERRADO"
+        return gabarito, "CERTO" if set(associacao.faixa) == set(contadores) else "ERRADO"
+    return gabarito, "CERTO" if associacao.contador in contadores else "ERRADO"
+
+
+def ler_correcoes(caminho: Path | None) -> dict[str, tuple[int, ...]]:
+    """Correcoes do gabarito confirmadas pela area: caminho_relativo -> contadores corretos.
+
+    CSV com ';' e as colunas caminho_relativo, contadores_corretos (separados por espaco), fonte.
+    O nome manual pode estar errado ou o arquivo pode ter sido anexado na pasta errada (15/12/2026)."""
+    if caminho is None or not caminho.is_file():
+        return {}
+    with caminho.open(encoding="utf-8-sig", newline="") as arquivo:
+        return {l["caminho_relativo"]: tuple(int(c) for c in l["contadores_corretos"].split())
+                for l in csv.DictReader(arquivo, delimiter=";") if l.get("contadores_corretos", "").strip()}
 
 
 def _ordem_de_entrada(pasta: Path | None, caminho_relativo: str, indice: int) -> float:
@@ -558,7 +582,8 @@ def _ordem_de_entrada(pasta: Path | None, caminho_relativo: str, indice: int) ->
 
 def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: Path,
              pasta_cache: Path = PASTA_CACHE, pasta_codigos: Path = PASTA_CODIGOS,
-             pasta: Path | None = None) -> list[dict[str, str]]:
+             pasta: Path | None = None, correcoes: Path | None = None) -> list[dict[str, str]]:
+    correcoes_gabarito = ler_correcoes(correcoes)
     tipos = {l["id_documento"]: l.get("tipo", "") for l in _ler_csv(classificacao)}
     lotes = registros_por_lote(_ler_csv(espelho_csv))
     docs = _ler_csv(inventario)
@@ -620,7 +645,8 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
                                          HERDADO_PAR)
     saida = []
     for doc, d1, (assoc, verificacao) in zip(docs, etapa1, final):
-        gabarito, conferencia = resultado_gabarito(assoc, PurePosixPath(doc["caminho_relativo"]).name)
+        corrigido = correcoes_gabarito.get(doc["caminho_relativo"])
+        gabarito, conferencia = resultado_gabarito(assoc, PurePosixPath(doc["caminho_relativo"]).name, corrigido)
         saida.append({
             "id_documento": doc["id_documento"], "caminho_relativo": doc["caminho_relativo"],
             "lote": doc["lote"], "tipo": tipos.get(doc["id_documento"], ""),
@@ -628,7 +654,8 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
             "evidencias": "+".join(sorted(assoc.evidencias)),
             "candidatos": " ".join(map(str, assoc.candidatos)),
             "status_etapa1": d1.associacao.status, "verificacao_par": verificacao,
-            "gabarito": gabarito, "conferencia_gabarito": conferencia, "versao_regras": VERSAO_REGRAS,
+            "gabarito": gabarito, "gabarito_corrigido": "sim" if corrigido else "",
+            "conferencia_gabarito": conferencia, "versao_regras": VERSAO_REGRAS,
         })
     if saida:
         with open(destino, "w", newline="", encoding="utf-8-sig") as f:
@@ -653,10 +680,13 @@ def main() -> None:
     parser.add_argument("--classificacao", type=Path, default=CLASSIFICACAO_PADRAO)
     parser.add_argument("--espelho", type=Path, default=ESPELHO_CSV, help="CSV gerado por espelho.py")
     parser.add_argument("--saida", type=Path, default=ARQUIVO_CSV)
+    parser.add_argument("--correcoes", type=Path, default=None,
+                        help="CSV local com correcoes do gabarito confirmadas pela area (so para medicao)")
     parser.add_argument("--pasta", type=Path, default=None,
                         help="Pasta dos PDFs: a data de modificacao da a ordem de entrada (etapa 3)")
     args = parser.parse_args()
-    print(resumo(executar(args.inventario, args.classificacao, args.espelho, args.saida, pasta=args.pasta)))
+    print(resumo(executar(args.inventario, args.classificacao, args.espelho, args.saida, pasta=args.pasta,
+                          correcoes=args.correcoes)))
 
 
 if __name__ == "__main__":

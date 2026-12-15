@@ -1,3 +1,4 @@
+from dataclasses import replace
 """Testes da associacao, etapas 1 e 2 (dados ficticios)."""
 import csv
 import json
@@ -7,7 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from associacao import (
-    ASSOCIADO, ASSOCIADO_CHAVE, ASSOCIADO_TOLERANTE, valores_tolerantes, DocumentoEmpate, associar_empates, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, numeros_nf_de_chaves, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
+    ASSOCIADO, ASSOCIADO_CHAVE, ler_correcoes, resultado_gabarito, ASSOCIADO_TOLERANTE, valores_tolerantes, DocumentoEmpate, associar_empates, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, numeros_nf_de_chaves, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
     REVISAO_DIVERGENCIA, SEM_PAR, DocumentoLote, verificar_pares, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
     SEM_ESPELHO, Associacao, soma_por_pagina,
     EvidenciasDocumento, associar, associar_faixa, comparar, executar, extrair_evidencias,
@@ -256,9 +257,10 @@ class ChaveDeAcessoTests(unittest.TestCase):
         a = associar(extrair_evidencias("DANFE Nº 000.024.248 Valor total 1.234,56"), self.REGS)
         self.assertEqual(a.status, REVISAO_SEM_VALOR)
 
-    def test_valor_tem_precedencia_sobre_a_chave(self):
+    def test_chave_vence_titulo_ligado_so_pelo_valor(self):
+        # Decidido com a area em 15/12/2026: o valor sozinho coincidia com frete ou imposto retido.
         a = associar(extrair_evidencias("Total 300,00 chave " + chave_nf("24248")), self.REGS)
-        self.assertEqual((a.status, a.contador), (ASSOCIADO, 2))
+        self.assertEqual((a.status, a.contador), (ASSOCIADO_CHAVE, 1))
 
 
 def frete(contador, fornecedor, codigo="77", valor="10,00"):
@@ -392,6 +394,34 @@ class IrmaosSoPelaNfTests(unittest.TestCase):
         regs = [reg(1, "500,00", nf="1111", fornecedor="Delta Cargas"), reg(2, "500,00", nf="2222", fornecedor="Omega Pecas")]
         a = associar(extrair_evidencias("NF 2222 valor 500,00"), regs)
         self.assertEqual((a.status, a.contador), (ASSOCIADO, 2))
+
+
+class ChaveVenceValorTests(unittest.TestCase):
+    def test_chave_de_acesso_vence_titulo_ligado_so_pelo_valor(self):
+        regs = [reg(1, "95,00", fornecedor="Transportes Zeta"), reg(2, "1.009,00", nf="1376953", fornecedor="Alfa")]
+        ev_ = replace(ev(valores=["95.00"]), nf_chave=frozenset({"1376953"}))
+        a = associar(ev_, regs)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO_CHAVE, 2))
+
+    def test_codigo_de_barras_continua_valendo_mais(self):
+        regs = [reg(1, "95,00"), reg(2, "1.009,00", nf="1376953")]
+        ev_ = replace(ev(valores=["95.00"], codigos=["95.00"]), nf_chave=frozenset({"1376953"}))
+        self.assertEqual(associar(ev_, regs).contador, 1)
+
+
+class CorrecaoGabaritoTests(unittest.TestCase):
+    def test_correcao_confirmada_substitui_o_nome_manual(self):
+        a = Associacao(ASSOCIADO, 23)
+        self.assertEqual(resultado_gabarito(a, "04 0000001242 Fornecedor X.pdf"), ("4", "ERRADO"))
+        self.assertEqual(resultado_gabarito(a, "04 0000001242 Fornecedor X.pdf", (23,)), ("23", "CERTO"))
+
+    def test_ler_correcoes(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "correcoes.csv"
+            caminho.write_text("caminho_relativo;contadores_corretos;fonte\nDia 01/04 x.pdf;23;area\nDia 01/05 y.pdf;;\n",
+                               encoding="utf-8-sig")
+            self.assertEqual(ler_correcoes(caminho), {"Dia 01/04 x.pdf": (23,)})
+        self.assertEqual(ler_correcoes(None), {})
 
 
 class ExecutarTests(unittest.TestCase):

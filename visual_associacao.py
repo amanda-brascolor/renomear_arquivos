@@ -114,14 +114,14 @@ y += 14
 d.line((M, y, W - M, y), fill=GRID, width=2); y += 20
 NOTAS = {
     "Janeiro/2026": [
-        "* Em 4 erros o nome manual contradiz o código de barras; em outros 12, o sistema tem evidência mais forte que o nome manual.",
-        "As primeiras regras foram ajustadas com janeiro e as de dezembro, com os dois meses; em fevereiro o acerto foi de 99,0%.",
+        "* Nos 12 erros restantes, o sistema tem evidência mais forte que o nome manual. 4 nomes manuais já foram corrigidos com a área.",
+        "As primeiras regras foram ajustadas com janeiro e as de dezembro, com os dois meses; em fevereiro o acerto foi de 99,2%.",
         "Nenhum arquivo foi renomeado. A revisão restante depende de decisões da área (folha, internos) ou de OCR melhor.",
     ],
     "Fevereiro/2026": [
         "As primeiras regras foram ajustadas com janeiro; as de 14 e 15/12 usaram também fevereiro (não é mais teste independente).",
-        "Os dias 24, 25 e 26 ficaram de fora (37 documentos): essas pastas não têm _ESPELHO.",
-        "* Em 3 dos 8 erros o sistema tem evidência mais forte que o nome manual. Nenhum arquivo foi renomeado.",
+        "Os dias 24, 25 e 26 ficaram de fora (37 documentos): essas pastas não têm _ESPELHO. Nenhum arquivo foi renomeado.",
+        "* 3 erros confirmados pela área; nos outros 3, o sistema tem evidência mais forte. 1 nome manual corrigido com a área.",
     ],
 }
 notas = NOTAS.get(periodo, ["Nenhum arquivo foi renomeado."])

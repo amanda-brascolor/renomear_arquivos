@@ -473,6 +473,56 @@ Em janeiro, os erros novos são todos casos em que o nome manual é **incoerente
 
 **Cuidado.** A ordem de entrada da amostra segue a renomeação manual (§2.11).
 
+## 2.14. Respostas da área na planilha de suspeitas e chave de acesso acima do valor (15/12/2026, adotado)
+
+**Respostas recebidas.** A área preencheu 6 das 25 linhas da planilha:
+
+- **5 com o nome manual certo.** Em todas, o sistema tinha ligado o documento só pelo valor. Esse valor coincidia com um frete, um imposto retido ou outro título do dia. O certo era a NF com o fornecedor emitente.
+- **1 respondida como "Sistema",** com uma observação sobre o formato do nome. Falta confirmar o que se quis dizer.
+
+**Formato do nome confirmado pela área:** contador do `_ESPELHO` + NRO NF + nome do fornecedor. O valor e o código de barras não entram no nome. O código de barras só serve para achar documentos correspondentes.
+
+**Regra testada para a NF com fornecedor:** um título com NF e fornecedor no texto passaria a vencer um título ligado só pelo valor.
+
+- Em todos os tipos de documento, a regra quebraria 55 acertos e corrigiria 4.
+- Só em notas fiscais, corrigiria 3 e quebraria 2.
+
+O número de NF "solto" no texto coincide demais com outros números, e por isso essa regra foi descartada.
+
+**Regra adotada (`2026-12-15.7`).** A NF tirada de uma chave de acesso válida vence um título ligado só pelo valor (sem NF nem código de barras), desde que aponte um único título. O resultado é `ASSOCIADO_CHAVE`.
+
+- Ela corrige 3 documentos (2 cópias da mesma NF em janeiro e 1 em fevereiro), todos confirmados pela área, sem quebrar nenhum acerto.
+- Gabarito: janeiro 997 / 16 / 117, fevereiro 760 / 7 / 91.
+- As outras 3 respostas "nome manual certo" não têm chave de acesso legível e continuam como erro.
+
+## 2.15. Correções do gabarito confirmadas pela área (15/12/2026)
+
+**Respostas da área:**
+
+- A nota que o nome manual ligava a um prestador de serviço pertence ao título da prefeitura (ISS retido). Houve troca de nomes, e o sistema estava certo.
+- Nos 4 comprovantes cujo nome contradiz o código de barras, deve-se considerar que a pessoa errou a nomeação ou anexou o arquivo errado.
+
+**Como entram na medição.** As correções ficam num CSV local, `diagnostico_correcoes_gabarito.csv`, fora do Git porque tem nomes de arquivos reais. O arquivo tem as colunas `caminho_relativo`, `contadores_corretos` e `fonte`.
+
+- `associacao.py --correcoes <csv>` usa essas correções no lugar do nome manual, só para a conferência; a associação não muda.
+- A saída ganhou a coluna `gabarito_corrigido`.
+
+**Resultado com as 5 correções (gabarito):**
+
+| Mês | Certos | Errados | Em revisão |
+|---|---|---|---|
+| Janeiro | 1.001 | 12 | 117 |
+| Fevereiro | 761 | 6 | 91 |
+
+Acerto quando o sistema decide (sem o lote `arquivos_pdf` de janeiro): 98,7% em janeiro e 99,2% em fevereiro.
+
+**Os erros que restam (18):**
+
+| Situação | Jan | Fev |
+|---|---|---|
+| Erro do sistema confirmado pela área (valor coincidente, sem chave de acesso) | 0 | 3 |
+| Sistema com evidência mais forte que o nome manual (sem resposta) | 12 | 3 |
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
