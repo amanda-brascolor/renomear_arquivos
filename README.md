@@ -1,5 +1,32 @@
 # Projeto de Renomeacao de Arquivos Brascolor
 
+## Como usar (fluxo completo)
+
+Um comando processa a pasta do mes inteira (subpastas de cada dia, cada uma com o seu `_ESPELHO`):
+
+```powershell
+.venv\Scripts\python.exe processar_pasta.py --pasta "<pasta do mes>" --saida "<pasta de saida>" --executar
+```
+
+- Os PDFs originais **nunca** sao alterados: o resultado e uma **copia** renomeada na pasta de saida, na mesma estrutura de subpastas.
+- Sem `--executar`, nada e copiado: so o plano (`renomeacao.csv`), para conferir antes.
+- Documentos que o sistema nao decidiu com seguranca vao para a subpasta `_REVISAO` de cada dia, com o nome original. O motivo fica na coluna `motivo` do plano.
+- Os CSVs de trabalho ficam em `trabalho/<nome da pasta>/` e tem dados reais; ficam fora do Git.
+
+**Padrao do nome final** (confirmado com a area em 15/12/2026): contador do `_ESPELHO` + NRO NF + nome do fornecedor. O valor e o codigo de barras nao entram no nome.
+
+```text
+07 0001376953 Fornecedor Exemplo.pdf          cobranca (boleto, nota fiscal, fatura, recibo...)
+07 COMP. 0001376953 Fornecedor Exemplo.pdf    comprovante de pagamento
+03-05 0000001234 Transportadora Exemplo.pdf   um documento para varios titulos
+```
+
+O nome do fornecedor e cortado em 30 caracteres, numa fronteira de palavra. Nomes repetidos no mesmo dia ganham ` (2)`, ` (3)`...
+
+**Desempenho na amostra** (janeiro e fevereiro de 2026, comparado com a renomeacao manual corrigida pela area): quando o sistema decide sozinho, acerta o titulo em 98,7% (janeiro) e 99,2% (fevereiro). Cerca de 11% dos documentos vao para revisao. Detalhes em `relatorio_associacao.md`.
+
+Etapas (cada uma tambem pode ser rodada sozinha): inventario e OCR -> texto -> codigos de barras -> tipo documental -> leitura do `_ESPELHO` -> associacao -> conferencia por titulo -> nome final (`renomear.py`).
+
 ## Diagnostico local de candidatos a codigos em PDFs (implementado)
 
 O modulo leitura_codigo.py analisa a pasta amostra/arquivos_pdf sem alterar os PDFs e ignora _ESPELHO. Ele executa extracao textual por pagina com pdfplumber e leitura visual de forma independente, renderizando em memoria com pypdfium2 e pre-processando variantes com Pillow. A decodificacao tenta pyzbar com ZBar quando disponivel e usa zxing-cpp como alternativa compativel com Windows. PyMuPDF nao participa do caminho de execucao; esta apenas em requirements-dev.txt para fixtures sinteticas.
@@ -382,8 +409,8 @@ A única variável opcional é `TESSERACT_CMD`, com o caminho do
 
 ## 7. Como usar / exemplos
 
-O comando definitivo de execução ainda não foi definido. Hoje cada etapa
-de diagnóstico tem o seu script (ver o início deste README).
+O comando de execução é `processar_pasta.py` (ver "Como usar" no início
+deste README). Cada etapa também tem o seu script.
 
 ### Executar as etapas atuais
 
@@ -433,8 +460,8 @@ para o comprovante, usando informações do registro correspondente do
 `_ESPELHO`.
 
 ``` text
-[PREENCHER AQUI: PADRÃO_FINAL_DOCUMENTO_COBRANCA].pdf
-[PREENCHER AQUI: PADRÃO_FINAL_COMPROVANTE_PAGAMENTO].pdf
+<contador> <NRO NF> <fornecedor>.pdf          documento de cobrança
+<contador> COMP. <NRO NF> <fornecedor>.pdf    comprovante de pagamento
 ```
 
 ### Casos encaminhados para tratamento humano
@@ -627,7 +654,7 @@ documentação e a implementação completas.
 
   Documentos internacionais           Tratamento humano
 
-  Padrão dos nomes finais             `[PREENCHER AQUI]`
+  Padrão dos nomes finais             `<contador> [COMP.] <NRO NF> <fornecedor>`
 
   Critérios completos de validação    `[PREENCHER AQUI]`
 
@@ -638,7 +665,7 @@ documentação e a implementação completas.
 
   Configuração de pastas              `[PREENCHER AQUI]`
 
-  Comando oficial de execução         `[PREENCHER AQUI]`
+  Comando oficial de execução         `processar_pasta.py`
 
   Comando e framework de testes       `unittest`:
                                       `python -m unittest discover -s tests`

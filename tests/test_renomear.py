@@ -1,0 +1,86 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+
+from renomear import copiar, cortar_fornecedor, limpar, nome_final, planejar, sem_colisao
+
+
+def titulo(contador, nf="0001234567", fornecedor="Fornecedor Exemplo Ltda"):
+    return {"contador": str(contador), "nro_nf": nf, "fornecedor": fornecedor}
+
+
+def gravar_csv(caminho, linhas):
+    with caminho.open("w", encoding="utf-8-sig", newline="") as f:
+        escritor = csv.DictWriter(f, fieldnames=list(linhas[0]))
+        escritor.writeheader()
+        escritor.writerows(linhas)
+
+
+class NomeFinalTests(unittest.TestCase):
+    def test_cobranca_e_comprovante(self):
+        self.assertEqual(nome_final([titulo(7)], False), "07 0001234567 Fornecedor Exemplo Ltda.pdf")
+        self.assertEqual(nome_final([titulo(7)], True), "07 COMP. 0001234567 Fornecedor Exemplo Ltda.pdf")
+
+    def test_varios_titulos_usa_faixa_e_dados_do_primeiro(self):
+        nome = nome_final([titulo(5, "222", "Beta"), titulo(3, "111", "Alfa"), titulo(4)], False)
+        self.assertEqual(nome, "03-05 111 Alfa.pdf")
+
+    def test_nf_com_barra_e_caracteres_proibidos(self):
+        self.assertEqual(nome_final([titulo(12, "123/1", 'Empresa A/B: "X"')], False), "12 1231 Empresa A B X.pdf")
+
+    def test_sem_nf(self):
+        self.assertEqual(nome_final([titulo(1, "", "Alfa")], True), "01 COMP. Alfa.pdf")
+
+    def test_fornecedor_longo_cortado_na_palavra(self):
+        nome = cortar_fornecedor("Industria e Comercio de Embalagens Exemplo Ltda")
+        self.assertLessEqual(len(nome), 30)
+        self.assertEqual(nome, "Industria e Comercio de")
+
+    def test_limpar(self):
+        self.assertEqual(limpar("  a  <b>  "), "a b")
+
+    def test_colisao_ganha_sufixo(self):
+        usados = set()
+        self.assertEqual(sem_colisao("01 X.pdf", usados), "01 X.pdf")
+        self.assertEqual(sem_colisao("01 x.pdf", usados), "01 x (2).pdf")
+
+
+class PlanejarECopiarTests(unittest.TestCase):
+    def test_associado_renomeia_e_revisao_vai_para_subpasta(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            gravar_csv(base / "assoc.csv", [
+                {"id_documento": "D1", "caminho_relativo": "Dia 01/scan1.pdf", "lote": "Dia 01", "tipo": "BOLETO_COBRANCA",
+                 "status": "ASSOCIADO", "contador": "2"},
+                {"id_documento": "D2", "caminho_relativo": "Dia 01/scan2.pdf", "lote": "Dia 01", "tipo": "COMPROVANTE_PAGAMENTO_BOLETO",
+                 "status": "ASSOCIADO_PAR", "contador": "2"},
+                {"id_documento": "D3", "caminho_relativo": "Dia 01/scan3.pdf", "lote": "Dia 01", "tipo": "NOTA_FISCAL",
+                 "status": "REVISAO_EMPATE", "contador": ""},
+            ])
+            gravar_csv(base / "class.csv", [
+                {"id_documento": "D1", "tipo": "BOLETO_COBRANCA"},
+                {"id_documento": "D2", "tipo": "COMPROVANTE_PAGAMENTO_BOLETO"},
+                {"id_documento": "D3", "tipo": "NOTA_FISCAL"},
+            ])
+            gravar_csv(base / "espelho.csv", [
+                {"arquivo": "Dia 01/_ESPELHO.pdf", "contador": "2", "nro_nf": "555", "fornecedor": "Alfa", "valor": "10,00"},
+            ])
+            planos = planejar(base / "assoc.csv", base / "class.csv", base / "espelho.csv")
+            self.assertEqual([(p.acao, p.destino) for p in planos], [
+                ("RENOMEAR", "Dia 01/02 555 Alfa.pdf"),
+                ("RENOMEAR", "Dia 01/02 COMP. 555 Alfa.pdf"),
+                ("REVISAO", "Dia 01/_REVISAO/scan3.pdf"),
+            ])
+            origem, saida = base / "origem", base / "saida"
+            (origem / "Dia 01").mkdir(parents=True)
+            for n in ("scan1.pdf", "scan2.pdf", "scan3.pdf"):
+                (origem / "Dia 01" / n).write_bytes(b"%PDF-1.4 teste")
+            self.assertEqual(copiar(planos, origem, saida), 3)
+            self.assertTrue((saida / "Dia 01" / "02 COMP. 555 Alfa.pdf").is_file())
+            self.assertTrue((origem / "Dia 01" / "scan1.pdf").is_file())   # original intacto
+            self.assertEqual(copiar(planos, origem, saida), 0)               # nao sobrescreve
+
+
+if __name__ == "__main__":
+    unittest.main()
