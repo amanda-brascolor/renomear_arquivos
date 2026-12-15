@@ -382,6 +382,18 @@ class ValorToleranteTests(unittest.TestCase):
         self.assertEqual(associar(extrair_evidencias("Gama valor 400.00"), regs).contador, 1)
 
 
+class IrmaosSoPelaNfTests(unittest.TestCase):
+    def test_mesmo_fornecedor_e_valor_separados_so_pela_nf_viram_empate(self):
+        regs = [reg(1, "500,00", nf="1111", fornecedor="Delta Cargas"), reg(2, "500,00", nf="2222", fornecedor="Delta Cargas")]
+        a = associar(extrair_evidencias("Delta Cargas NF 2222 valor 500,00"), regs)
+        self.assertEqual((a.status, a.candidatos), (REVISAO_EMPATE, (1, 2)))
+
+    def test_fornecedores_diferentes_continuam_pela_nf(self):
+        regs = [reg(1, "500,00", nf="1111", fornecedor="Delta Cargas"), reg(2, "500,00", nf="2222", fornecedor="Omega Pecas")]
+        a = associar(extrair_evidencias("NF 2222 valor 500,00"), regs)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO, 2))
+
+
 class ExecutarTests(unittest.TestCase):
     def test_ponta_a_ponta(self):
         with tempfile.TemporaryDirectory() as tmp:

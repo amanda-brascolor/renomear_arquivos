@@ -48,6 +48,8 @@ do lote em REVISAO_EMPATE com os mesmos titulos candidatos e o mesmo papel
 aparece no texto) e, se a data for a mesma, pela ORDEM DE ENTRADA; liga o
 n-esimo documento ao n-esimo titulo -> ASSOCIADO_ORDEM. Documento sem data
 reconhecida quando os titulos tem datas diferentes -> nada muda.
+Titulos "irmaos" (mesmo fornecedor e mesmo valor) separados so pela NF tambem
+entram aqui: a NF impressa pode ser a do titulo vizinho (15/12/2026).
 
 Resultado por documento: ASSOCIADO (um titulo), ASSOCIADO_FAIXA (titulos
 consecutivos), REVISAO_LOTE_COMPROVANTES, REVISAO_EMPATE (varios titulos empatados) ou REVISAO_SEM_VALOR
@@ -88,7 +90,7 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-15.5"
+VERSAO_REGRAS = "2026-12-15.6"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
@@ -308,6 +310,21 @@ def associar_tolerante(ev: EvidenciasDocumento, registros: list[dict[str, str]])
     return int(achados[0]["contador"])
 
 
+def _irmaos_so_pela_nf(candidatos: list[tuple[int, frozenset[str]]], registros: list[dict[str, str]]) -> tuple[int, ...]:
+    """Titulos do mesmo fornecedor e mesmo valor que o vencedor, separados dele so pela NF.
+
+    A NF impressa pode ser a do titulo vizinho (fretes de fev/2026); nesses casos vale
+    a regra do empate: data e ordem de entrada (etapa 4)."""
+    por_contador = {int(r["contador"]): r for r in registros}
+    vencedor, ev_vencedor = candidatos[0]
+    base = por_contador[vencedor]
+    irmaos = [c for c, ev in candidatos[1:]
+              if _codigo_fornecedor(por_contador[c]) == _codigo_fornecedor(base)
+              and por_contador[c].get("valor") == base.get("valor")
+              and ev_vencedor - ev == {"nf"}]
+    return tuple(sorted([vencedor, *irmaos])) if irmaos else ()
+
+
 def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associacao:
     if ev.soma_paginas is not None:
         # Varios comprovantes num PDF e um unico lancamento no _ESPELHO (ex.: folha).
@@ -338,6 +355,9 @@ def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associ
     candidatos.sort(key=lambda c: (-_desempate(c[1]), c[0]))
     contadores = tuple(c[0] for c in candidatos)
     if len(candidatos) == 1 or _desempate(candidatos[0][1]) > _desempate(candidatos[1][1]):
+        irmaos = _irmaos_so_pela_nf(candidatos, registros)
+        if irmaos:
+            return Associacao(REVISAO_EMPATE, candidatos=irmaos)
         return Associacao(ASSOCIADO, candidatos[0][0], candidatos[0][1], contadores)
     return Associacao(REVISAO_EMPATE, candidatos=contadores)
 
@@ -581,8 +601,23 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
         empates = [DocumentoEmpate(textos_brutos[i], final[i][0], listagens[k].ordem,
                                    "comprovante" if tipos.get(docs[i]["id_documento"], "").startswith("COMPROVANTE")
                                    else "cobranca") for k, i in enumerate(indices)]
-        for j, assoc in associar_empates(empates, registros).items():
+        decididos = associar_empates(empates, registros)
+        for j, assoc in decididos.items():
             final[indices[j]] = (assoc, final[indices[j]][1])
+        # O codigo de barras vale mais que a ordem: comprovante decidido aqui segue a cobranca do mesmo codigo.
+        for j in decididos:
+            if empates[j].papel != "comprovante":
+                continue
+            doc = etapa1[indices[j]]
+            titulos = {final[i][0].contadores for i in indices
+                       if i != indices[j] and empates[indices.index(i)].papel == "cobranca"
+                       and etapa1[i].chave != doc.chave and etapa1[i].codigos & doc.codigos
+                       and final[i][0].status in ASSOCIADOS}
+            if len(titulos) == 1 and len(next(iter(titulos))) == 1:
+                titulo = next(iter(titulos))[0]
+                if titulo in decididos[j].candidatos:
+                    final[indices[j]] = (Associacao(ASSOCIADO_PAR, titulo, frozenset({"par_codigo"}), decididos[j].candidatos),
+                                         HERDADO_PAR)
     saida = []
     for doc, d1, (assoc, verificacao) in zip(docs, etapa1, final):
         gabarito, conferencia = resultado_gabarito(assoc, PurePosixPath(doc["caminho_relativo"]).name)

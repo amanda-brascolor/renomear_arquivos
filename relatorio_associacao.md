@@ -441,6 +441,38 @@ Se um único título do lote tem esse valor, o documento vai para ele → `ASSOC
 
 **Limitação.** A trava foi escolhida olhando os dois meses juntos, então não há um mês de teste independente para esta regra.
 
+## 2.13. O gabarito também erra: títulos "irmãos" e código de barras (15/12/2026, adotado)
+
+**Orientação da área (15/12/2026).** Os nomes feitos à mão podem conter erros, e a IA não deve repeti-los. Por isso, cada `ERRADO` passou a ser comparado com as evidências dos dois lados: o título escolhido pelo sistema e o título do nome manual.
+
+**Mudança 1: títulos irmãos separados só pela NF.** Quando o título vencedor e outro do mesmo fornecedor, com o mesmo valor, diferem apenas pela NF encontrada no texto, a NF deixa de decidir. A NF impressa pode ser a do título vizinho, como nos fretes de fevereiro (§2.1). Nesse caso o documento vai para o empate e segue a regra de data e ordem de entrada (§2.11).
+
+- Antes da mudança, a NF decidia esses casos com 4 acertos e 4 erros, o mesmo que tirar a sorte.
+
+**Mudança 2: o código de barras vale mais que a ordem.** Um comprovante decidido pela ordem de entrada passa a seguir o boleto que tem o mesmo código de barras (44 dígitos) → `ASSOCIADO_PAR`.
+
+**Resultado (versão `2026-12-15.6`, contagem do gabarito):**
+
+| Mês | Antes | Depois |
+|---|---|---|
+| Janeiro | 996 / 15 / 119 | 995 / 18 / 117 |
+| Fevereiro | 753 / 14 / 91 | 759 / 8 / 91 |
+
+Em janeiro, os erros novos são todos casos em que o nome manual é **incoerente**: o boleto e o próprio comprovante, com o mesmo código de barras, foram nomeados com títulos diferentes. Nesses casos, nenhuma associação coerente acerta os dois nomes; o sistema mantém boleto e comprovante juntos.
+
+**Os erros que restam (25), por tipo de evidência:**
+
+| Situação | Jan | Fev |
+|---|---|---|
+| Nome manual incoerente com o par de código de barras (erro comprovado do gabarito) | 4 | 0 |
+| Sistema com evidência mais forte que o nome manual (provável erro do gabarito) | 12 | 3 |
+| Evidências equivalentes | 1 | 3 |
+| Nome manual com evidência mais forte (provável erro do sistema) | 0 | 2 |
+
+**Testado e descartado.** Mandar para revisão os documentos ligados só pelo valor quando outro título tem a NF ou o fornecedor. Isso tiraria 50 a 170 certos para evitar 3 a 8 erros.
+
+**Cuidado.** A ordem de entrada da amostra segue a renomeação manual (§2.11).
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
