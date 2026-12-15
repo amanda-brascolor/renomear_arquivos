@@ -19,6 +19,19 @@ o titulo a que ele pertence, usando apenas o CONTEUDO do documento:
    e o numero de uma UNICA parcela do lote aparece, associa a essa parcela
    (ASSOCIADO_PARCELA).
 
+Etapa 3 (listagem de faturas de transportadora, decidida com a area em
+15/12/2026): pagina do portal da transportadora com a lista "Fatura / Emissao".
+O numero da fatura nao esta no ERP; valem o NOME da transportadora e o VALOR.
+O grupo e a sequencia de 2+ titulos consecutivos dela (mesmo codigo e mesmo
+nome no _ESPELHO).
+- Valor: a listagem traz valores exclusivos de um unico grupo dela
+  -> ASSOCIADO_LISTAGEM (esse grupo).
+- Valor repetido (a listagem traz valores de mais de um grupo, ou duas
+  listagens apontam o mesmo grupo): as listagens restantes vao para os grupos
+  restantes pela ordem de entrada dos documentos (data de modificacao do
+  arquivo) -> ASSOCIADO_ORDEM, se o numero de listagens e de grupos bater.
+Listagem ja associada por outra regra -> nada muda.
+
 Resultado por documento: ASSOCIADO (um titulo), ASSOCIADO_FAIXA (titulos
 consecutivos), REVISAO_LOTE_COMPROVANTES, REVISAO_EMPATE (varios titulos empatados) ou REVISAO_SEM_VALOR
 (nenhum valor do lote no documento).
@@ -57,13 +70,16 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-14.2"
+VERSAO_REGRAS = "2026-12-15.2"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
 ASSOCIADO_PAR = "ASSOCIADO_PAR"
 ASSOCIADO_PARCELA = "ASSOCIADO_PARCELA"
-ASSOCIADOS = frozenset({"ASSOCIADO", "ASSOCIADO_FAIXA", "ASSOCIADO_PAR", "ASSOCIADO_PARCELA"})
+ASSOCIADO_ORDEM = "ASSOCIADO_ORDEM"
+ASSOCIADO_LISTAGEM = "ASSOCIADO_LISTAGEM"
+ASSOCIADOS = frozenset({"ASSOCIADO", "ASSOCIADO_FAIXA", "ASSOCIADO_PAR", "ASSOCIADO_PARCELA",
+                        "ASSOCIADO_ORDEM", "ASSOCIADO_LISTAGEM"})
 REVISAO_DIVERGENCIA = "REVISAO_DIVERGENCIA"
 FAIXA_MAXIMA = 60
 REVISAO_EMPATE = "REVISAO_EMPATE"
@@ -74,6 +90,7 @@ SEM_TEXTO = "SEM_TEXTO"
 
 RE_VALOR_TEXTO = re.compile(r"(?<![\d.,])\d{1,3}(?:\.\d{3})*,\d{2}(?![\d,])")
 RE_DIGITOS = re.compile(r"\d{3,}")
+RE_LISTAGEM_FATURAS = re.compile(r"\bfatura\s+emissao\b")  # texto sem acento
 RE_NF_PARCELA = re.compile(r"\s*(\d{3,})\s*/\s*(\d{1,2})\s*")  # ex.: 000024248/2 (nao 01/2026)
 # Palavras comuns em razao social: nao distinguem um fornecedor de outro.
 PALAVRAS_GENERICAS = frozenset(
@@ -300,6 +317,72 @@ def verificar_pares(docs: list[DocumentoLote]) -> list[tuple[Associacao, str]]:
     return resultado
 
 
+# --- etapa 3: listagem de faturas de transportadora --------------------------
+
+@dataclass(frozen=True)
+class Listagem:
+    texto: str              # texto sem acento
+    associacao: Associacao  # resultado das etapas 1 e 2
+    ordem: float            # ordem de entrada do documento (data de modificacao)
+    valores: frozenset[Decimal] = frozenset()  # valores lidos no documento
+
+
+def _codigo_fornecedor(registro: dict[str, str]) -> str:
+    return registro.get("codigo_fornecedor", "").strip() or sem_acento(registro.get("fornecedor", "")).strip()
+
+
+def grupos_do_fornecedor(codigo: str, registros: list[dict[str, str]]) -> list[tuple[int, ...]]:
+    """Sequencias de 2+ titulos consecutivos do fornecedor (mesmo codigo e mesmo nome), em ordem."""
+    grupos: list[list[dict[str, str]]] = []
+    for r in sorted(registros, key=lambda x: int(x["contador"])):
+        if _codigo_fornecedor(r) != codigo:
+            continue
+        anterior = grupos[-1][-1] if grupos else None
+        if (anterior and int(r["contador"]) == int(anterior["contador"]) + 1
+                and r.get("fornecedor", "") == anterior.get("fornecedor", "")):
+            grupos[-1].append(r)
+        else:
+            grupos.append([r])
+    return [tuple(int(r["contador"]) for r in g) for g in grupos if len(g) >= 2]
+
+
+def associar_listagens(docs: list[Listagem], registros: list[dict[str, str]]) -> dict[int, Associacao]:
+    """Etapa 3 num lote. Devolve {indice em docs: nova associacao} so das listagens ligadas."""
+    por_codigo: dict[str, list[int]] = defaultdict(list)
+    for i, doc in enumerate(docs):
+        if not RE_LISTAGEM_FATURAS.search(doc.texto):
+            continue
+        codigos = {_codigo_fornecedor(r) for r in registros
+                   if (p := _palavra_fornecedor(r)) and re.search(rf"\b{re.escape(p)}\b", doc.texto)}
+        if len(codigos) == 1:
+            por_codigo[codigos.pop()].append(i)
+    valor = {int(r["contador"]): valor_decimal(r.get("valor", "")) for r in registros}
+    novas = {}
+    for codigo, indices in por_codigo.items():
+        grupos = grupos_do_fornecedor(codigo, registros)
+        if not grupos or any(docs[i].associacao.status in ASSOCIADOS for i in indices):
+            continue
+        # 1) Valor: cada grupo tem valores que so ele tem (entre os grupos da transportadora).
+        valores_grupo = [{valor[c] for c in g} - {None} for g in grupos]
+        exclusivos = [v - set().union(*(o for j, o in enumerate(valores_grupo) if j != k))
+                      for k, v in enumerate(valores_grupo)]
+        aponta = {i: [k for k, ex in enumerate(exclusivos) if ex & docs[i].valores] for i in indices}
+        por_valor = {i: ks[0] for i, ks in aponta.items() if len(ks) == 1}
+        alvo = Counter(por_valor.values())
+        por_valor = {i: k for i, k in por_valor.items() if alvo[k] == 1}  # dois apontam o mesmo: valor repetido
+        for i, k in por_valor.items():
+            novas[i] = Associacao(ASSOCIADO_LISTAGEM, evidencias=frozenset({"listagem_valor"}),
+                                  candidatos=docs[i].associacao.candidatos, faixa=grupos[k])
+        # 2) Valor repetido: as listagens restantes vao para os grupos restantes pela ordem de entrada.
+        restantes = sorted((i for i in indices if i not in por_valor), key=lambda i: (docs[i].ordem, i))
+        livres = [g for k, g in enumerate(grupos) if k not in por_valor.values()]
+        if restantes and len(restantes) == len(livres):
+            for i, grupo in zip(restantes, livres):
+                novas[i] = Associacao(ASSOCIADO_ORDEM, evidencias=frozenset({"listagem_ordem"}),
+                                      candidatos=docs[i].associacao.candidatos, faixa=grupo)
+    return novas
+
+
 # --- execucao sobre a amostra ---------------------------------------------
 
 def _ler_csv(caminho: Path) -> list[dict[str, str]]:
@@ -327,16 +410,28 @@ def resultado_gabarito(associacao: Associacao, nome_arquivo: str) -> tuple[str, 
     return gabarito, "CERTO" if associacao.contador in manual.contadores else "ERRADO"
 
 
+def _ordem_de_entrada(pasta: Path | None, caminho_relativo: str, indice: int) -> float:
+    """Data de modificacao do arquivo; sem a pasta, a ordem do inventario."""
+    if pasta is not None and (pasta / caminho_relativo).is_file():
+        return (pasta / caminho_relativo).stat().st_mtime
+    return float(indice)
+
+
 def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: Path,
-             pasta_cache: Path = PASTA_CACHE, pasta_codigos: Path = PASTA_CODIGOS) -> list[dict[str, str]]:
+             pasta_cache: Path = PASTA_CACHE, pasta_codigos: Path = PASTA_CODIGOS,
+             pasta: Path | None = None) -> list[dict[str, str]]:
     tipos = {l["id_documento"]: l.get("tipo", "") for l in _ler_csv(classificacao)}
     lotes = registros_por_lote(_ler_csv(espelho_csv))
     docs = _ler_csv(inventario)
     etapa1 = []
+    textos = []
+    valores_doc: list[frozenset[Decimal]] = []
     for doc in docs:
         registros = lotes.get(doc["lote"], [])
         cache = ler_cache(doc["sha256"], pasta_cache) if doc.get("sha256") else None
         codigos: frozenset[str] = frozenset()
+        textos.append(sem_acento("\n".join(cache["textos"])) if cache else "")
+        valores_doc.append(frozenset())
         if not registros:
             assoc = Associacao(SEM_ESPELHO)
         elif not cache or not "".join(cache["textos"]).strip():
@@ -345,6 +440,7 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
             ev = extrair_evidencias("\n".join(cache["textos"]), ler_codigos(doc["sha256"], pasta_codigos) or [],
                                     cache["textos"])
             assoc, codigos = associar(ev, registros), ev.codigos
+            valores_doc[-1] = ev.valores_texto | ev.valores_codigo
         etapa1.append(DocumentoLote(doc.get("sha256") or doc["id_documento"], assoc, codigos))
     # Etapa 2, lote a lote.
     final: list[tuple[Associacao, str]] = [None] * len(docs)  # type: ignore[list-item]
@@ -354,6 +450,12 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
     for indices in por_lote.values():
         for i, r in zip(indices, verificar_pares([etapa1[i] for i in indices])):
             final[i] = r
+        # Etapa 3: listagens de faturas de transportadora, pela ordem de entrada.
+        registros = lotes.get(docs[indices[0]]["lote"], [])
+        listagens = [Listagem(textos[i], final[i][0], _ordem_de_entrada(pasta, docs[i]["caminho_relativo"], i),
+                              valores_doc[i]) for i in indices]
+        for j, assoc in associar_listagens(listagens, registros).items():
+            final[indices[j]] = (assoc, final[indices[j]][1])
     saida = []
     for doc, d1, (assoc, verificacao) in zip(docs, etapa1, final):
         gabarito, conferencia = resultado_gabarito(assoc, PurePosixPath(doc["caminho_relativo"]).name)
@@ -389,8 +491,10 @@ def main() -> None:
     parser.add_argument("--classificacao", type=Path, default=CLASSIFICACAO_PADRAO)
     parser.add_argument("--espelho", type=Path, default=ESPELHO_CSV, help="CSV gerado por espelho.py")
     parser.add_argument("--saida", type=Path, default=ARQUIVO_CSV)
+    parser.add_argument("--pasta", type=Path, default=None,
+                        help="Pasta dos PDFs: a data de modificacao da a ordem de entrada (etapa 3)")
     args = parser.parse_args()
-    print(resumo(executar(args.inventario, args.classificacao, args.espelho, args.saida)))
+    print(resumo(executar(args.inventario, args.classificacao, args.espelho, args.saida, pasta=args.pasta)))
 
 
 if __name__ == "__main__":

@@ -330,6 +330,48 @@ Os 33 documentos dos dias 24 a 26 de fevereiro ficam sem associação porque ess
 
 O erro novo de fevereiro: o OCR leu um valor que bate com outro título do lote, e esse único candidato tomou o lugar da associação certa por parcela de NF. A conferência por título mudou em 1 título de janeiro (Encontro de Contas passou a ter comprovante).
 
+## 2.9. Um arquivo para vários títulos (fretes): medido, sem regra segura (15/12/2026)
+
+São os documentos cujo nome manual tem vários contadores: 40 em janeiro e 21 em fevereiro, fora os dias sem `_ESPELHO`. **Nenhum foi associado errado.** O que falta é só revisão.
+
+| Situação | Jan | Fev | Leitura |
+|---|---|---|---|
+| Certo pela soma da faixa (comprovante com o total) | 15 | 12 | a regra atual funciona |
+| Certo por outra regra | 3 | 0 | — |
+| Listagem de faturas de portal da transportadora | 8 | 6 | ver abaixo |
+| Pacote de vários CT-e (vários fornecedores, 19 a 52 páginas) | 4 | 1 | o número do CT-e aparece só em parte dos títulos |
+| Sem nenhum valor legível (imagem) | 4 | 1 | — |
+| Outros | 6 | 1 | casos isolados |
+
+**Listagem de faturas.** Página única do portal da transportadora, com a lista "Fatura / Emissão / Vencimento" e os valores de cada fatura. Ela acompanha o comprovante do mesmo grupo, que já é associado certo pela soma. Não há chave confiável:
+
+- o número da fatura do portal (formato `nnnnnn/aaaa`) não aparece em nenhum campo do `_ESPELHO` (número da NF, lançamento, observações);
+- o número da NF/CT-e dos títulos não aparece na listagem;
+- a soma da listagem não aparece no documento;
+- os valores dos fretes se repetem entre títulos do mesmo fornecedor. Por isso o valor abre candidatos em grupos vizinhos.
+
+**Regras testadas e rejeitadas:**
+
+| Regra testada | Resultado |
+|---|---|
+| Ligar à maior sequência de títulos do mesmo fornecedor coberta pelo documento | erra dezenas de boletos individuais da mesma transportadora (18 a 41 erros por mês) |
+| Ligar à faixa já associada por soma a outro documento do mesmo lote | no melhor ajuste, 3 certos e 3 errados em janeiro |
+| Ordem dos arquivos na pasta | descartada: a ordem vem do nome manual e não existirá na produção |
+
+**Decisão da área (15/12/2026), corrigida no mesmo dia; regra adotada (etapa 3, `2026-12-15.2`).** O número da fatura não fica no ERP. A listagem é associada pelo **nome** da transportadora e pelo **valor**. Quando o valor se repete, vale a **ordem de entrada** dos documentos.
+
+- **Transportadora:** a palavra distintiva do nome de um fornecedor do lote aparece na listagem. Todos os títulos com o mesmo código de fornecedor entram, porque a mesma transportadora aparece no `_ESPELHO` com dois nomes e o mesmo código.
+- **Grupo:** sequência de 2 ou mais títulos consecutivos com o mesmo código e o mesmo nome. Títulos isolados não contam.
+- **Valor:** se a listagem traz valores que só um dos grupos tem, ela vai para esse grupo → `ASSOCIADO_LISTAGEM`.
+- **Valor repetido:** se a listagem traz valores de mais de um grupo, ou se duas listagens apontam o mesmo grupo, as listagens restantes vão para os grupos restantes pela ordem de entrada → `ASSOCIADO_ORDEM`. A ordem de entrada é a data de modificação do arquivo (`associacao.py --pasta`). Só se aplica quando o número de listagens e de grupos bate.
+- **Listagem já associada por outra regra:** nada muda.
+
+**Achado.** Nos 7 lotes, as duas "listagens" são o **mesmo arquivo** (conteúdo idêntico), salvo uma vez para cada grupo. A página traz os valores dos dois grupos, então o valor sempre se repete e a decisão cai na ordem de entrada.
+
+**Resultado.** As 14 listagens passaram de revisão para certo, todas por ordem de entrada (8 em janeiro, 6 em fevereiro). Nenhum outro documento mudou. Gabarito: janeiro 965 / 15 / 150 (antes 957 / 15 / 158), fevereiro 739 / 14 / 105 (antes 733 / 14 / 111).
+
+**Cuidado.** Na amostra, a data de modificação segue a ordem em que os arquivos foram renomeados à mão, e o grupo maior vem sempre primeiro. Na produção, a ordem precisa ser a de entrada real. Vale conferir os primeiros lotes.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**

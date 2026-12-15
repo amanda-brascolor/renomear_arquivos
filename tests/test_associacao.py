@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from associacao import (
-    ASSOCIADO, ASSOCIADO_FAIXA, ASSOCIADO_PAR, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
+    ASSOCIADO, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
     REVISAO_DIVERGENCIA, SEM_PAR, DocumentoLote, verificar_pares, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
     SEM_ESPELHO, Associacao, soma_por_pagina,
     EvidenciasDocumento, associar, associar_faixa, comparar, executar, extrair_evidencias,
@@ -225,6 +225,72 @@ class VerificarParesTests(unittest.TestCase):
 
     def test_herdado_conta_como_associado_no_gabarito(self):
         self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO_PAR, 3), "03 COMP. 123 Gama.pdf"), ("3", "CERTO"))
+
+
+def frete(contador, fornecedor, codigo="77", valor="10,00"):
+    r = reg(contador, valor, fornecedor=fornecedor)
+    r["codigo_fornecedor"] = codigo
+    return r
+
+
+LISTA = "portal da acmelog\nfatura emissao vencimento\n000001/2026 01/01/2026 10/01/2026"
+
+
+class ListagemTests(unittest.TestCase):
+    # Mesma transportadora com dois nomes no _ESPELHO (mesmo codigo): dois grupos.
+    # Grupo 1-3: valores 10, 11 e 12 (exclusivo: 11 e 12). Grupo 7-8: 10 e 13 (exclusivo: 13).
+    REGS = ([frete(1, "Acmelog Ltda", valor="10,00"), frete(2, "Acmelog Ltda", valor="11,00"),
+             frete(3, "Acmelog Ltda", valor="12,00")] + [frete(4, "Outra Ltda", "88")]
+            + [frete(5, "Acmelog Ltda")] + [frete(6, "Outra Ltda", "88")]
+            + [frete(7, "A & B Transportes", valor="10,00"), frete(8, "A & B Transportes", valor="13,00")])
+
+    def test_grupos_ignoram_titulo_isolado(self):
+        self.assertEqual(grupos_do_fornecedor("77", self.REGS), [(1, 2, 3), (7, 8)])
+
+    def test_valor_decide_antes_da_ordem(self):
+        docs = [Listagem(LISTA, Associacao(REVISAO_EMPATE), 10.0, frozenset({Decimal("10.00"), Decimal("13.00")})),
+                Listagem(LISTA, Associacao(REVISAO_EMPATE), 20.0, frozenset({Decimal("10.00"), Decimal("11.00")}))]
+        novas = associar_listagens(docs, self.REGS)
+        self.assertEqual({i: (a.status, a.faixa) for i, a in novas.items()},
+                         {0: (ASSOCIADO_LISTAGEM, (7, 8)), 1: (ASSOCIADO_LISTAGEM, (1, 2, 3))})
+
+    def test_valor_de_um_grupo_e_ordem_para_o_resto(self):
+        docs = [Listagem(LISTA, Associacao(REVISAO_EMPATE), 10.0, frozenset({Decimal("10.00")})),
+                Listagem(LISTA, Associacao(REVISAO_EMPATE), 20.0, frozenset({Decimal("12.00")}))]
+        novas = associar_listagens(docs, self.REGS)
+        self.assertEqual({i: (a.status, a.faixa) for i, a in novas.items()},
+                         {1: (ASSOCIADO_LISTAGEM, (1, 2, 3)), 0: (ASSOCIADO_ORDEM, (7, 8))})
+
+    def test_copias_com_os_mesmos_valores_vao_pela_ordem(self):
+        todos = frozenset(Decimal(v) for v in ("10.00", "11.00", "12.00", "13.00"))
+        docs = [Listagem(LISTA, Associacao(REVISAO_EMPATE), 20.0, todos),
+                Listagem(LISTA, Associacao(REVISAO_EMPATE), 10.0, todos)]
+        novas = associar_listagens(docs, self.REGS)
+        self.assertEqual({i: (a.status, a.faixa) for i, a in novas.items()},
+                         {1: (ASSOCIADO_ORDEM, (1, 2, 3)), 0: (ASSOCIADO_ORDEM, (7, 8))})
+
+    def test_liga_pela_ordem_de_entrada(self):
+        docs = [Listagem(LISTA, Associacao(REVISAO_EMPATE), ordem=20.0),
+                Listagem(LISTA, Associacao(REVISAO_SEM_VALOR), ordem=10.0)]
+        novas = associar_listagens(docs, self.REGS)
+        self.assertEqual({i: (a.status, a.faixa) for i, a in novas.items()},
+                         {1: (ASSOCIADO_ORDEM, (1, 2, 3)), 0: (ASSOCIADO_ORDEM, (7, 8))})
+
+    def test_numero_de_listagens_diferente_do_de_grupos_nao_decide(self):
+        self.assertEqual(associar_listagens([Listagem(LISTA, Associacao(REVISAO_EMPATE), 1.0)], self.REGS), {})
+
+    def test_listagem_unica_decidida_pelo_valor(self):
+        docs = [Listagem(LISTA, Associacao(REVISAO_EMPATE), 1.0, frozenset({Decimal("13.00")}))]
+        self.assertEqual(associar_listagens(docs, self.REGS)[0].faixa, (7, 8))
+
+    def test_listagem_ja_associada_nao_muda(self):
+        docs = [Listagem(LISTA, Associacao(ASSOCIADO, 1), 1.0), Listagem(LISTA, Associacao(REVISAO_EMPATE), 2.0)]
+        self.assertEqual(associar_listagens(docs, self.REGS), {})
+
+    def test_sem_leiaute_de_listagem_nao_decide(self):
+        docs = [Listagem("acmelog boleto", Associacao(REVISAO_EMPATE), 1.0),
+                Listagem("acmelog boleto", Associacao(REVISAO_EMPATE), 2.0)]
+        self.assertEqual(associar_listagens(docs, self.REGS), {})
 
 
 class ExecutarTests(unittest.TestCase):
