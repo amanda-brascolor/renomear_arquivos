@@ -115,11 +115,11 @@ d.line((M, y, W - M, y), fill=GRID, width=2); y += 20
 NOTAS = {
     "Janeiro/2026": [
         "* Pelo menos 6 dos erros parecem falhas da renomeação manual usada como gabarito (contador trocado entre títulos vizinhos).",
-        "As regras foram ajustadas olhando janeiro; em fevereiro, usado como teste, o acerto ao decidir foi de 98,1%.",
-        "Nenhum arquivo foi renomeado. Próximos ganhos: recibos de autônomo, fretes (um arquivo, vários títulos) e empates.",
+        "As primeiras regras foram ajustadas com janeiro e as de dezembro, com os dois meses; em fevereiro o acerto foi de 98,2%.",
+        "Nenhum arquivo foi renomeado. A revisão restante depende de decisões da área (folha, internos) ou de OCR melhor.",
     ],
     "Fevereiro/2026": [
-        "Teste: a associação foi ajustada com janeiro. Em 14/12, fevereiro ajudou a corrigir a leitura de alguns comprovantes.",
+        "As primeiras regras foram ajustadas com janeiro; as de 14 e 15/12 usaram também fevereiro (não é mais teste independente).",
         "Os dias 24, 25 e 26 ficaram de fora (37 documentos): essas pastas não têm _ESPELHO.",
         "Nenhum arquivo foi renomeado. Os erros podem incluir falhas da renomeação manual usada como gabarito.",
     ],
