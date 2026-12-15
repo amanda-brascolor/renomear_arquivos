@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from associacao import (
-    ASSOCIADO, ASSOCIADO_CHAVE, DocumentoEmpate, associar_empates, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, numeros_nf_de_chaves, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
+    ASSOCIADO, ASSOCIADO_CHAVE, ASSOCIADO_TOLERANTE, valores_tolerantes, DocumentoEmpate, associar_empates, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, numeros_nf_de_chaves, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
     REVISAO_DIVERGENCIA, SEM_PAR, DocumentoLote, verificar_pares, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
     SEM_ESPELHO, Associacao, soma_por_pagina,
     EvidenciasDocumento, associar, associar_faixa, comparar, executar, extrair_evidencias,
@@ -361,6 +361,25 @@ class EmpatePorDataEOrdemTests(unittest.TestCase):
     def test_mais_documentos_que_titulos_nao_decide(self):
         regs = [pago(1, "10/01/2026"), pago(2, "10/01/2026")]
         self.assertEqual(associar_empates([empate("x", 1.0), empate("x", 2.0), empate("x", 3.0)], regs), {})
+
+
+class ValorToleranteTests(unittest.TestCase):
+    def test_formatos_de_ocr(self):
+        v = valores_tolerantes("Total 1234,56 outro 2 345,10 ponto 3.456.78 letras 4.5O7,9O")
+        self.assertTrue({Decimal("1234.56"), Decimal("2345.10"), Decimal("3456.78"), Decimal("4507.90")} <= v)
+
+    def test_ultimo_recurso_associa_valor_unico(self):
+        regs = [reg(1, "1.234,56", fornecedor="Gama"), reg(2, "80,00")]
+        a = associar(extrair_evidencias("Total a pagar 1234,56"), regs)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO_TOLERANTE, 1))
+
+    def test_redondo_e_baixo_sem_fornecedor_nao_decide(self):
+        regs = [reg(1, "400,00", fornecedor="Gama Servicos"), reg(2, "80,00")]
+        self.assertEqual(associar(extrair_evidencias("valor 400.00"), regs).status, REVISAO_SEM_VALOR)
+
+    def test_redondo_e_baixo_com_fornecedor_decide(self):
+        regs = [reg(1, "400,00", fornecedor="Gama Servicos"), reg(2, "80,00")]
+        self.assertEqual(associar(extrair_evidencias("Gama valor 400.00"), regs).contador, 1)
 
 
 class ExecutarTests(unittest.TestCase):

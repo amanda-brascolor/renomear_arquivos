@@ -416,6 +416,31 @@ O número solto no texto coincide com outros números, como recibos, comprovante
 
 **Cuidado.** Na amostra, a data de modificação segue a ordem da renomeação manual, e o acerto de 100% pode ser em parte efeito disso. Na produção, se a ordem de entrada não seguir a ordem dos títulos, o documento continua no fornecedor e no valor certos, mas pode cair no título "irmão" (o contador fica trocado). Vale conferir os primeiros lotes.
 
+## 2.12. Valor com leitura tolerante a erros de OCR (15/12/2026, adotado)
+
+Muitos documentos sem valor são digitalizações com OCR fraco. O valor está lá, mas fora do formato `1.234,56` que a regra 1 exige.
+
+**Regra adotada (regra 7, `2026-12-15.5`, último recurso).** Ela só vale quando não houve valor, faixa, parcela nem chave de acesso. Aceita estes formatos:
+
+- `1234,56` e `1 234,56`;
+- ponto como separador decimal: `1.234.56`;
+- letras lidas no lugar de dígitos dentro de números: O → 0, l/I → 1, S → 5, B → 8.
+
+Se um único título do lote tem esse valor, o documento vai para ele → `ASSOCIADO_TOLERANTE`.
+
+**Trava.** Valor redondo abaixo de R$ 1.000 sem o fornecedor no texto não decide. É o mesmo padrão de coincidência visto nos erros de fevereiro (§2.1).
+
+| Variante (só documentos sem valor) | Jan | Fev |
+|---|---|---|
+| Milhar sem ponto ou com espaço | 1 certo | — |
+| + ponto decimal | 6 certos, 1 errado | 2 certos |
+| + letras por dígitos | 7 certos, 1 errado | 3 certos |
+| + trava do valor redondo e baixo (**adotada**) | **6 certos, 0 errados** | **3 certos, 0 errados** |
+
+**Resultado no fluxo completo:** 9 documentos passaram de revisão para certo, sem erro novo nem outra mudança. Gabarito: janeiro 996 / 15 / 119, fevereiro 753 / 14 / 91.
+
+**Limitação.** A trava foi escolhida olhando os dois meses juntos, então não há um mês de teste independente para esta regra.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**

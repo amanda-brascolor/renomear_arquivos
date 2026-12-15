@@ -22,6 +22,11 @@ o titulo a que ele pertence, usando apenas o CONTEUDO do documento:
    de uma chave de acesso VALIDA (44 posicoes, DV modulo 11) impressa no
    documento identifica um UNICO titulo do lote -> ASSOCIADO_CHAVE. O numero
    solto no texto nao basta (coincide com outros numeros).
+7. Valor com leitura tolerante (15/12/2026): ainda sem nada, aceita valores mal
+   formatados pelo OCR ("1234,56", "1 234,56", "1.234.56", letras no lugar de
+   digitos: O->0, l->1, S->5...). Um UNICO titulo com esse valor -> ASSOCIADO_TOLERANTE,
+   exceto valor redondo abaixo de R$ 1.000 sem o fornecedor no texto (coincide
+   por acaso).
 
 Etapa 3 (listagem de faturas de transportadora, decidida com a area em
 15/12/2026): pagina do portal da transportadora com a lista "Fatura / Emissao".
@@ -83,7 +88,7 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-15.4"
+VERSAO_REGRAS = "2026-12-15.5"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
@@ -92,8 +97,9 @@ ASSOCIADO_PARCELA = "ASSOCIADO_PARCELA"
 ASSOCIADO_ORDEM = "ASSOCIADO_ORDEM"
 ASSOCIADO_LISTAGEM = "ASSOCIADO_LISTAGEM"
 ASSOCIADO_CHAVE = "ASSOCIADO_CHAVE"
+ASSOCIADO_TOLERANTE = "ASSOCIADO_TOLERANTE"
 ASSOCIADOS = frozenset({"ASSOCIADO", "ASSOCIADO_FAIXA", "ASSOCIADO_PAR", "ASSOCIADO_PARCELA",
-                        "ASSOCIADO_ORDEM", "ASSOCIADO_LISTAGEM", "ASSOCIADO_CHAVE"})
+                        "ASSOCIADO_ORDEM", "ASSOCIADO_LISTAGEM", "ASSOCIADO_CHAVE", "ASSOCIADO_TOLERANTE"})
 REVISAO_DIVERGENCIA = "REVISAO_DIVERGENCIA"
 FAIXA_MAXIMA = 60
 REVISAO_EMPATE = "REVISAO_EMPATE"
@@ -140,6 +146,24 @@ class EvidenciasDocumento:
     soma_paginas: Decimal | None = None  # lote de comprovantes: um valor por pagina (ex.: folha)
     codigos: frozenset[str] = frozenset()  # codigos de barras completos (44 posicoes), para a etapa 2
     nf_chave: frozenset[str] = frozenset()  # numeros de NF de chaves de acesso validas (sem zeros a esquerda)
+    valores_tolerantes: frozenset[Decimal] = frozenset()  # leitura tolerante (OCR), so para ultimo recurso
+
+
+_TROCA_OCR = str.maketrans({"O": "0", "o": "0", "D": "0", "l": "1", "I": "1", "i": "1", "S": "5", "s": "5", "B": "8"})
+RE_VALOR_TOLERANTE = re.compile(r"(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d{1,7}),\s?(\d{2})(?!\d)")
+RE_VALOR_PONTO = re.compile(r"(?<![\d,])(\d{1,3}(?:[.,]\d{3})*)[.](\d{2})(?![\d.,])")
+RE_TOKEN_NUMERICO = re.compile(r"\b[\dOoDlIiSsB.,]{4,}\b")
+
+
+def valores_tolerantes(texto: str) -> frozenset[Decimal]:
+    """Valores com formato tolerante a erros de OCR (milhar sem ponto, ponto decimal, letras por digitos)."""
+    def ler(t: str) -> set[Decimal]:
+        achados = {Decimal(re.sub(r"[ .]", "", m.group(1)) + "." + m.group(2)) for m in RE_VALOR_TOLERANTE.finditer(t)}
+        achados |= {Decimal(re.sub(r"[.,]", "", m.group(1)) + "." + m.group(2)) for m in RE_VALOR_PONTO.finditer(t)}
+        return achados
+    trocado = RE_TOKEN_NUMERICO.sub(
+        lambda m: m.group(0).translate(_TROCA_OCR) if sum(c.isdigit() for c in m.group(0)) >= 3 else m.group(0), texto)
+    return frozenset(ler(texto) | ler(trocado))
 
 
 def numeros_nf_de_chaves(texto: str) -> frozenset[str]:
@@ -186,7 +210,7 @@ def extrair_evidencias(texto: str, codigos_imagem: list[dict[str, str]] = (),
     return EvidenciasDocumento(frozenset(valores - {None}), frozenset(codigos),
                                frozenset(numeros), sem_acento(texto),
                                soma_por_pagina(paginas) if paginas else None, frozenset(completos),
-                               numeros_nf_de_chaves(texto))
+                               numeros_nf_de_chaves(texto), valores_tolerantes(texto))
 
 
 def _numeros_nf(registro: dict[str, str]) -> set[str]:
@@ -271,6 +295,19 @@ def associar_parcela(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -
     return achadas[0] if len(achadas) == 1 else None
 
 
+def associar_tolerante(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> int | None:
+    """Unico titulo cujo valor aparece na leitura tolerante (com a trava do valor redondo e baixo)."""
+    achados = [r for r in registros if valor_decimal(r.get("valor", "")) in ev.valores_tolerantes]
+    if len(achados) != 1:
+        return None
+    valor = valor_decimal(achados[0]["valor"])
+    palavra = _palavra_fornecedor(achados[0])
+    tem_fornecedor = bool(palavra and re.search(rf"\b{re.escape(palavra)}\b", ev.texto_normalizado))
+    if valor == valor.to_integral_value() and valor < 1000 and not tem_fornecedor:
+        return None
+    return int(achados[0]["contador"])
+
+
 def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associacao:
     if ev.soma_paginas is not None:
         # Varios comprovantes num PDF e um unico lancamento no _ESPELHO (ex.: folha).
@@ -294,6 +331,9 @@ def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associ
         pela_chave = [int(r["contador"]) for r in registros if _numeros_nf(r) & ev.nf_chave]
         if len(pela_chave) == 1:
             return Associacao(ASSOCIADO_CHAVE, pela_chave[0], frozenset({"chave_acesso"}))
+        tolerante = associar_tolerante(ev, registros)
+        if tolerante is not None:
+            return Associacao(ASSOCIADO_TOLERANTE, tolerante, frozenset({"valor_tolerante"}))
         return Associacao(REVISAO_SEM_VALOR)
     candidatos.sort(key=lambda c: (-_desempate(c[1]), c[0]))
     contadores = tuple(c[0] for c in candidatos)
