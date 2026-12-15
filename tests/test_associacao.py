@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from associacao import (
-    ASSOCIADO, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
+    ASSOCIADO, ASSOCIADO_CHAVE, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, numeros_nf_de_chaves, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
     REVISAO_DIVERGENCIA, SEM_PAR, DocumentoLote, verificar_pares, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
     SEM_ESPELHO, Associacao, soma_por_pagina,
     EvidenciasDocumento, associar, associar_faixa, comparar, executar, extrair_evidencias,
@@ -225,6 +225,40 @@ class VerificarParesTests(unittest.TestCase):
 
     def test_herdado_conta_como_associado_no_gabarito(self):
         self.assertEqual(resultado_gabarito(Associacao(ASSOCIADO_PAR, 3), "03 COMP. 123 Gama.pdf"), ("3", "CERTO"))
+
+
+from validacao_codigos import dv_mod11_dfe
+
+
+def chave_nf(numero):
+    """Chave de acesso ficticia e valida (UF 26, modelo 55) com o numero de NF dado."""
+    base = "26" + "2601" + "12345678000195" + "55" + "001" + numero.zfill(9) + "1" + "12345678"
+    return base + dv_mod11_dfe(base)
+
+
+class ChaveDeAcessoTests(unittest.TestCase):
+    REGS = [reg(1, "500,00", nf="000024248"), reg(2, "300,00", nf="000031000/2")]
+
+    def test_numero_da_nf_vem_de_chave_valida_em_grupos(self):
+        c = chave_nf("24248")
+        self.assertEqual(numeros_nf_de_chaves(" ".join(c[i:i + 4] for i in range(0, 44, 4))), {"24248"})
+
+    def test_chave_com_dv_errado_nao_conta(self):
+        c = chave_nf("24248")
+        self.assertEqual(numeros_nf_de_chaves(c[:-1] + str((int(c[-1]) + 1) % 10)), frozenset())
+
+    def test_sem_valor_associa_pela_chave(self):
+        e = extrair_evidencias("DANFE\nValor total 1.234,56\nChave de acesso " + chave_nf("24248"))
+        a = associar(e, self.REGS)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO_CHAVE, 1))
+
+    def test_numero_solto_no_texto_nao_basta(self):
+        a = associar(extrair_evidencias("DANFE Nº 000.024.248 Valor total 1.234,56"), self.REGS)
+        self.assertEqual(a.status, REVISAO_SEM_VALOR)
+
+    def test_valor_tem_precedencia_sobre_a_chave(self):
+        a = associar(extrair_evidencias("Total 300,00 chave " + chave_nf("24248")), self.REGS)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO, 2))
 
 
 def frete(contador, fornecedor, codigo="77", valor="10,00"):

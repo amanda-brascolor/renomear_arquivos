@@ -372,6 +372,28 @@ São os documentos cujo nome manual tem vários contadores: 40 em janeiro e 21 e
 
 **Cuidado.** Na amostra, a data de modificação segue a ordem em que os arquivos foram renomeados à mão, e o grupo maior vem sempre primeiro. Na produção, a ordem precisa ser a de entrada real. Vale conferir os primeiros lotes.
 
+## 2.10. Nota fiscal sem valor: número da NF pela chave de acesso (15/12/2026, adotado)
+
+A nota fiscal sem valor do lote é o maior grupo em revisão: 46 documentos (33 em janeiro e 13 em fevereiro). O valor não bate por três motivos:
+
+- o título é uma parcela, e a nota traz o total (cerca de 1/3 ou 1/2 do total);
+- o título é líquido de retenções;
+- o OCR lê mal o valor.
+
+O número da NF do título quase sempre está no documento. Mas muitas vezes ele aparece só **dentro da chave de acesso** de 44 dígitos, nas posições 26 a 34.
+
+**Regra adotada (regra 6, `2026-12-15.3`).** Ela vale quando não há valor, faixa nem parcela. O número da NF é tirado de uma chave de acesso **válida**: 44 posições, UF, mês, modelo de NF-e ou CT-e e DV módulo 11 conferidos (`validar_chave_dfe`). Se esse número identifica um único título do lote, o documento vai para ele → `ASSOCIADO_CHAVE`.
+
+| Variante (só documentos sem valor) | Jan | Fev |
+|---|---|---|
+| NF da chave de acesso válida (**adotada**) | 6 certos, 0 errados | 2 certos, 0 errados |
+| Número da NF solto no texto, 3 ou mais dígitos | 13 certos, 17 errados | 5 certos, 2 errados |
+| Número da NF solto no texto, 5 ou mais dígitos | 10 certos, 14 errados | 4 certos, 0 errados |
+
+O número solto no texto coincide com outros números, como recibos, comprovantes e boletos, e foi rejeitado.
+
+**Resultado no fluxo completo:** 8 notas fiscais passaram de revisão para certo, nenhum outro documento mudou e não houve erro novo. Gabarito: janeiro 972 / 15 / 143, fevereiro 741 / 14 / 103.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**

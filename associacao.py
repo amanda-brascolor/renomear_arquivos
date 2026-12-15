@@ -18,6 +18,10 @@ o titulo a que ele pertence, usando apenas o CONTEUDO do documento:
    ("NF/parcela" no _ESPELHO). Se nenhum valor do lote aparece no documento
    e o numero de uma UNICA parcela do lote aparece, associa a essa parcela
    (ASSOCIADO_PARCELA).
+6. Chave de acesso (15/12/2026): sem valor e sem parcela, o numero da NF tirado
+   de uma chave de acesso VALIDA (44 posicoes, DV modulo 11) impressa no
+   documento identifica um UNICO titulo do lote -> ASSOCIADO_CHAVE. O numero
+   solto no texto nao basta (coincide com outros numeros).
 
 Etapa 3 (listagem de faturas de transportadora, decidida com a area em
 15/12/2026): pagina do portal da transportadora com a lista "Fatura / Emissao".
@@ -65,12 +69,13 @@ from cache_textos import PASTA_CACHE, ler_cache
 from espelho import ARQUIVO_CSV as ESPELHO_CSV
 from espelho import interpretar_nome_manual, valor_decimal
 from leitura_codigo import _candidatos_em_texto, _validar_candidato
+from validacao_codigos import validar_chave_dfe
 
 BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-15.2"
+VERSAO_REGRAS = "2026-12-15.3"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
@@ -78,8 +83,9 @@ ASSOCIADO_PAR = "ASSOCIADO_PAR"
 ASSOCIADO_PARCELA = "ASSOCIADO_PARCELA"
 ASSOCIADO_ORDEM = "ASSOCIADO_ORDEM"
 ASSOCIADO_LISTAGEM = "ASSOCIADO_LISTAGEM"
+ASSOCIADO_CHAVE = "ASSOCIADO_CHAVE"
 ASSOCIADOS = frozenset({"ASSOCIADO", "ASSOCIADO_FAIXA", "ASSOCIADO_PAR", "ASSOCIADO_PARCELA",
-                        "ASSOCIADO_ORDEM", "ASSOCIADO_LISTAGEM"})
+                        "ASSOCIADO_ORDEM", "ASSOCIADO_LISTAGEM", "ASSOCIADO_CHAVE"})
 REVISAO_DIVERGENCIA = "REVISAO_DIVERGENCIA"
 FAIXA_MAXIMA = 60
 REVISAO_EMPATE = "REVISAO_EMPATE"
@@ -90,6 +96,7 @@ SEM_TEXTO = "SEM_TEXTO"
 
 RE_VALOR_TEXTO = re.compile(r"(?<![\d.,])\d{1,3}(?:\.\d{3})*,\d{2}(?![\d,])")
 RE_DIGITOS = re.compile(r"\d{3,}")
+RE_44_DIGITOS = re.compile(r"(?:\d[ .]?){44,}")  # chave de acesso, em grupos ou corrida
 RE_LISTAGEM_FATURAS = re.compile(r"\bfatura\s+emissao\b")  # texto sem acento
 RE_NF_PARCELA = re.compile(r"\s*(\d{3,})\s*/\s*(\d{1,2})\s*")  # ex.: 000024248/2 (nao 01/2026)
 # Palavras comuns em razao social: nao distinguem um fornecedor de outro.
@@ -124,6 +131,18 @@ class EvidenciasDocumento:
     texto_normalizado: str
     soma_paginas: Decimal | None = None  # lote de comprovantes: um valor por pagina (ex.: folha)
     codigos: frozenset[str] = frozenset()  # codigos de barras completos (44 posicoes), para a etapa 2
+    nf_chave: frozenset[str] = frozenset()  # numeros de NF de chaves de acesso validas (sem zeros a esquerda)
+
+
+def numeros_nf_de_chaves(texto: str) -> frozenset[str]:
+    """Numero da NF (posicoes 26-34) de cada chave de acesso valida no texto."""
+    numeros = set()
+    for trecho in RE_44_DIGITOS.findall(texto):
+        digitos = re.sub(r"\D", "", trecho)
+        for i in range(len(digitos) - 43):
+            if validar_chave_dfe(digitos[i:i + 44]).status_validacao == "VALIDO":
+                numeros.add(digitos[i + 25:i + 34].lstrip("0"))
+    return frozenset(n for n in numeros if len(n) >= 3)
 
 
 def soma_por_pagina(paginas: list[str]) -> Decimal | None:
@@ -158,7 +177,8 @@ def extrair_evidencias(texto: str, codigos_imagem: list[dict[str, str]] = (),
     numeros = {n.lstrip("0") for n in RE_DIGITOS.findall(re.sub(r"[./-]", "", texto))}
     return EvidenciasDocumento(frozenset(valores - {None}), frozenset(codigos),
                                frozenset(numeros), sem_acento(texto),
-                               soma_por_pagina(paginas) if paginas else None, frozenset(completos))
+                               soma_por_pagina(paginas) if paginas else None, frozenset(completos),
+                               numeros_nf_de_chaves(texto))
 
 
 def _numeros_nf(registro: dict[str, str]) -> set[str]:
@@ -263,6 +283,9 @@ def associar(ev: EvidenciasDocumento, registros: list[dict[str, str]]) -> Associ
         parcela = associar_parcela(ev, registros)
         if parcela is not None:
             return Associacao(ASSOCIADO_PARCELA, parcela, frozenset({"nf_parcela"}))
+        pela_chave = [int(r["contador"]) for r in registros if _numeros_nf(r) & ev.nf_chave]
+        if len(pela_chave) == 1:
+            return Associacao(ASSOCIADO_CHAVE, pela_chave[0], frozenset({"chave_acesso"}))
         return Associacao(REVISAO_SEM_VALOR)
     candidatos.sort(key=lambda c: (-_desempate(c[1]), c[0]))
     contadores = tuple(c[0] for c in candidatos)
