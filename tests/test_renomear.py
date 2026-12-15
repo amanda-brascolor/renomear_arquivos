@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from espelho import localizar_espelhos
+from inventario_documental import listar_pdfs
 from renomear import copiar, cortar_fornecedor, limpar, nome_final, planejar, sem_colisao
 
 
@@ -80,6 +82,18 @@ class PlanejarECopiarTests(unittest.TestCase):
             self.assertTrue((saida / "Dia 01" / "02 COMP. 555 Alfa.pdf").is_file())
             self.assertTrue((origem / "Dia 01" / "scan1.pdf").is_file())   # original intacto
             self.assertEqual(copiar(planos, origem, saida), 0)               # nao sobrescreve
+
+
+class SaidaDentroDaPastaTests(unittest.TestCase):
+    def test_subpastas_de_saida_nao_sao_lidas_como_entrada(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mes = Path(tmp) / "05) MAI"
+            for rel in ("DIA 14/scan.pdf", "DIA 14/_ESPELHO.pdf", "_RENOMEADOS/DIA 14/01 X.pdf",
+                        "_RENOMEADOS/DIA 14/_ESPELHO.pdf", "_RENOMEADOS/DIA 14/_REVISAO/scan.pdf"):
+                (mes / rel).parent.mkdir(parents=True, exist_ok=True)
+                (mes / rel).write_bytes(b"%PDF-1.4")
+            self.assertEqual([p.relative_to(mes).as_posix() for p in listar_pdfs(mes)], ["DIA 14/scan.pdf"])
+            self.assertEqual([p.relative_to(mes).as_posix() for p in localizar_espelhos(mes)], ["DIA 14/_ESPELHO.pdf"])
 
 
 if __name__ == "__main__":

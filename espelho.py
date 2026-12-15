@@ -469,6 +469,7 @@ def localizar_espelhos(pasta: Path) -> list[Path]:
         p for p in Path(pasta).rglob("*")
         if p.is_file() and p.suffix.lower() == ".pdf"
         and re.sub(r"\s+", "", p.stem).casefold().startswith("_espelho")
+        and not any(parte.startswith("_") for parte in p.relative_to(pasta).parts[:-1])
     )
 
 

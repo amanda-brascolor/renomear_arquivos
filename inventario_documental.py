@@ -176,9 +176,23 @@ def textos_por_pagina(caminho: Path, tesseract: Path | None) -> tuple[list[str],
     return textos, origens, confiancas
 
 
-def inventariar(caminho: Path, id_documento: str, tesseract: Path | None) -> ItemInventario:
+def _textos_com_cache(caminho: Path, tesseract: Path | None, sha256: str) -> tuple[list[str], list[str], list[float]]:
+    """Le o texto do cache (textos_cache/<sha256>.json) ou faz a leitura/OCR e grava o cache.
+
+    Assim o OCR e feito uma unica vez: cache_textos.py e as proximas execucoes reaproveitam."""
+    from cache_textos import gravar_cache, ler_cache  # import local: cache_textos importa este modulo
+    cache = ler_cache(sha256) if sha256 else None
+    if cache is not None:
+        return cache["textos"], cache["origens"], cache["confiancas_ocr"]
+    textos, origens, confiancas = textos_por_pagina(caminho, tesseract)
+    if sha256 and tesseract is not None:
+        gravar_cache(sha256, textos, origens, confiancas)
+    return textos, origens, confiancas
+
+
+def inventariar(caminho: Path, id_documento: str, tesseract: Path | None, sha256: str = "") -> ItemInventario:
     try:
-        textos, origens, confiancas = textos_por_pagina(caminho, tesseract)
+        textos, origens, confiancas = _textos_com_cache(caminho, tesseract, sha256)
         resultado_codigos = identificar_codigo(caminho)
     except Exception as erro:  # um PDF problematico nao deve interromper o inventario
         return ItemInventario(id_documento, caminho.name, 0, 0, 0, 0, "erro", None, "SEM_OCR", "", "", "", "", "", "",
@@ -216,10 +230,19 @@ def sha256_arquivo(caminho: Path) -> str:
     return resumo.hexdigest()
 
 
+PASTA_SAIDA_PADRAO = "_RENOMEADOS"   # saida do fluxo dentro da pasta do mes
+
+
+def em_pasta_de_saida(arquivo: Path, pasta: Path) -> bool:
+    """Arquivo dentro de uma subpasta gerada pelo fluxo (_RENOMEADOS, _REVISAO...): nao e entrada."""
+    return any(parte.startswith("_") for parte in arquivo.relative_to(pasta).parts[:-1])
+
+
 def listar_pdfs(pasta: Path) -> list[Path]:
-    """PDFs ativos (sem _ESPELHO), em ordem estavel pelo caminho relativo."""
+    """PDFs ativos (sem _ESPELHO nem subpastas de saida '_...'), em ordem estavel pelo caminho relativo."""
     return sorted(
-        (p for p in pasta.rglob("*") if p.is_file() and p.suffix.casefold() == ".pdf" and not _ignorar_espelho(p)),
+        (p for p in pasta.rglob("*") if p.is_file() and p.suffix.casefold() == ".pdf" and not _ignorar_espelho(p)
+         and not em_pasta_de_saida(p, pasta)),
         key=lambda p: p.relative_to(pasta).as_posix().casefold(),
     )
 
@@ -248,7 +271,7 @@ def executar(pasta: Path, destino: Path, tesseract: Path | None) -> list[ItemInv
                 item = replace(original, id_documento=id_documento, arquivo=caminho.name, sha256=hash_conteudo,
                                duplicata_de=original.id_documento, **origem)
             elif hash_conteudo:
-                item = replace(inventariar(caminho, id_documento, tesseract), sha256=hash_conteudo, **origem)
+                item = replace(inventariar(caminho, id_documento, tesseract, hash_conteudo), sha256=hash_conteudo, **origem)
                 primeiro_por_hash[hash_conteudo] = item
             itens.append(item)
             escritor.writerow(asdict(item))

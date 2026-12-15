@@ -122,7 +122,7 @@ class TestArquivosEDuplicatas(unittest.TestCase):
         import inventario_documental as inv
         chamadas = []
 
-        def falso_inventariar(caminho, id_documento, tesseract):
+        def falso_inventariar(caminho, id_documento, tesseract, sha256=""):
             chamadas.append(caminho.name)
             return inv.ItemInventario(id_documento, caminho.name, 1, 1, 0, 0, "digital", None, "SEM_OCR",
                                       "", "", "CODIGO_IDENTIFICADO", "", "", "")

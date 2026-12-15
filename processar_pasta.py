@@ -16,7 +16,10 @@ com --executar e --saida, as copias renomeadas sao criadas na pasta de saida e o
 casos duvidosos vao para a subpasta _REVISAO de cada lote.
 
 Exemplo:
-    python processar_pasta.py --pasta "D:/PAGAR/2026/03) MAR" --saida "D:/PAGAR/2026/03) MAR - renomeados" --executar
+    python processar_pasta.py --pasta "D:/PAGAR/2026/03) MAR" --executar
+
+Sem --saida, as copias ficam em <pasta>/_RENOMEADOS. Subpastas que comecam com "_"
+nao sao lidas como entrada, entao a saida pode ficar dentro da pasta do mes.
 """
 from __future__ import annotations
 
@@ -54,14 +57,14 @@ def etapas(pasta: Path, trabalho: Path, saida: Path | None, executar: bool) -> l
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pasta", type=Path, required=True, help="Pasta do mes (com as subpastas de cada dia e o _ESPELHO)")
-    parser.add_argument("--saida", type=Path, help="Pasta onde as copias renomeadas serao criadas")
+    parser.add_argument("--saida", type=Path,
+                        help="Pasta onde as copias renomeadas serao criadas (padrao: <pasta>/_RENOMEADOS)")
     parser.add_argument("--executar", action="store_true", help="Criar as copias renomeadas (sem isso, so o plano)")
     parser.add_argument("--trabalho", type=Path, help="Pasta dos CSVs de trabalho (padrao: trabalho/<nome da pasta>)")
     args = parser.parse_args()
     if not args.pasta.is_dir():
         parser.error(f"pasta nao encontrada: {args.pasta}")
-    if args.executar and not args.saida:
-        parser.error("--executar precisa de --saida")
+    args.saida = args.saida or args.pasta / "_RENOMEADOS"
     if args.saida and args.saida.resolve() == args.pasta.resolve():
         parser.error("--saida deve ser diferente de --pasta: os originais nao sao alterados")
     trabalho = args.trabalho or PASTA_TRABALHO / args.pasta.name
