@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from associacao import (
-    ASSOCIADO, ASSOCIADO_CHAVE, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, numeros_nf_de_chaves, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
+    ASSOCIADO, ASSOCIADO_CHAVE, DocumentoEmpate, associar_empates, ASSOCIADO_FAIXA, ASSOCIADO_LISTAGEM, numeros_nf_de_chaves, ASSOCIADO_ORDEM, ASSOCIADO_PAR, Listagem, associar_listagens, grupos_do_fornecedor, ASSOCIADO_PARCELA, numero_parcela, CONFIRMADO_PAR, DIVERGENCIA_PAR, HERDADO_PAR,
     REVISAO_DIVERGENCIA, SEM_PAR, DocumentoLote, verificar_pares, REVISAO_EMPATE, REVISAO_LOTE_COMPROVANTES, REVISAO_SEM_VALOR,
     SEM_ESPELHO, Associacao, soma_por_pagina,
     EvidenciasDocumento, associar, associar_faixa, comparar, executar, extrair_evidencias,
@@ -325,6 +325,42 @@ class ListagemTests(unittest.TestCase):
         docs = [Listagem("acmelog boleto", Associacao(REVISAO_EMPATE), 1.0),
                 Listagem("acmelog boleto", Associacao(REVISAO_EMPATE), 2.0)]
         self.assertEqual(associar_listagens(docs, self.REGS), {})
+
+
+def pago(contador, vencimento):
+    r = reg(contador, "100,00", fornecedor="Pessoa Teste")
+    r["vencimento"] = vencimento
+    return r
+
+
+def empate(texto, ordem, papel="comprovante", candidatos=(1, 2)):
+    return DocumentoEmpate(texto, Associacao(REVISAO_EMPATE, candidatos=candidatos), ordem, papel)
+
+
+class EmpatePorDataEOrdemTests(unittest.TestCase):
+    def test_mesma_data_vai_pela_ordem_de_entrada(self):
+        regs = [pago(1, "10/01/2026"), pago(2, "10/01/2026")]
+        novas = associar_empates([empate("pago 10/01/2026", 20.0), empate("pago 10/01/2026", 10.0)], regs)
+        self.assertEqual({i: (a.status, a.contador) for i, a in novas.items()},
+                         {1: (ASSOCIADO_ORDEM, 1), 0: (ASSOCIADO_ORDEM, 2)})
+
+    def test_data_diferente_decide_antes_da_ordem(self):
+        regs = [pago(1, "12/01/2026"), pago(2, "10/01/2026")]
+        novas = associar_empates([empate("venc 12/01/2026", 10.0), empate("venc 10/01/2026", 20.0)], regs)
+        self.assertEqual({i: a.contador for i, a in novas.items()}, {0: 1, 1: 2})
+
+    def test_datas_diferentes_sem_data_no_documento_nao_decide(self):
+        regs = [pago(1, "12/01/2026"), pago(2, "10/01/2026")]
+        self.assertEqual(associar_empates([empate("sem data", 10.0), empate("venc 10/01/2026", 20.0)], regs), {})
+
+    def test_papeis_separados_e_contagem_igual(self):
+        regs = [pago(1, "10/01/2026"), pago(2, "10/01/2026")]
+        docs = [empate("x", 1.0), empate("x", 2.0), empate("x", 3.0, "cobranca")]
+        self.assertEqual(sorted(associar_empates(docs, regs)), [0, 1])
+
+    def test_mais_documentos_que_titulos_nao_decide(self):
+        regs = [pago(1, "10/01/2026"), pago(2, "10/01/2026")]
+        self.assertEqual(associar_empates([empate("x", 1.0), empate("x", 2.0), empate("x", 3.0)], regs), {})
 
 
 class ExecutarTests(unittest.TestCase):

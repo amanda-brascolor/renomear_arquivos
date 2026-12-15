@@ -394,6 +394,28 @@ O número solto no texto coincide com outros números, como recibos, comprovante
 
 **Resultado no fluxo completo:** 8 notas fiscais passaram de revisão para certo, nenhum outro documento mudou e não houve erro novo. Gabarito: janeiro 972 / 15 / 143, fevereiro 741 / 14 / 103.
 
+## 2.11. Empate de mesmo fornecedor e mesmo valor: data e ordem de entrada (15/12/2026, adotado)
+
+**O caso.** Vários títulos do mesmo fornecedor, com o mesmo valor, no mesmo lote, e um documento para cada um. Por exemplo: 9 títulos iguais da mesma pessoa e 9 comprovantes. Nem o valor nem o nome separam um documento do outro.
+
+**Decisão da área (15/12/2026).** Ordenar pela data. Se a data for a mesma, vale a ordem de entrada dos documentos.
+
+**Regra adotada (etapa 4, `2026-12-15.4`):**
+
+- **Grupo:** documentos em `REVISAO_EMPATE` com os mesmos títulos candidatos e o mesmo papel (comprovante ou cobrança). Só vale quando o número de documentos é igual ao de títulos.
+- **Data:** o vencimento do título. No documento, conta o vencimento de um único candidato que aparece no texto.
+- **Pareamento:** com datas diferentes, títulos e documentos são pareados em ordem de data. Com a mesma data, os documentos seguem a ordem de entrada (data de modificação do arquivo), e os títulos, a ordem de contador. O resultado é `ASSOCIADO_ORDEM`.
+- **Quando nada muda:** títulos com datas diferentes e um documento sem data reconhecida, ou número de documentos diferente do de títulos.
+
+**Achado.** Nos empates desta amostra, os títulos têm a mesma emissão, o mesmo vencimento e a mesma liquidação. Só muda o lançamento. Por isso todos foram decididos pela ordem de entrada.
+
+**Resultado.** 27 documentos passaram de revisão para certo: 18 em janeiro (12 comprovantes de transferência, 2 comprovantes de boleto, 2 boletos e 2 não identificados) e 9 em fevereiro (6 recibos de autônomo e 3 comprovantes de transferência). Não houve nenhum erro novo.
+
+- Gabarito: janeiro 990 / 15 / 125 (antes 972 / 15 / 143), fevereiro 750 / 14 / 94 (antes 741 / 14 / 103).
+- Conferência por título: em janeiro, 14 títulos saíram de "sem comprovante" para "comprovante OK". Em fevereiro, 3 títulos de débito em conta passaram a ter comprovante.
+
+**Cuidado.** Na amostra, a data de modificação segue a ordem da renomeação manual, e o acerto de 100% pode ser em parte efeito disso. Na produção, se a ordem de entrada não seguir a ordem dos títulos, o documento continua no fornecedor e no valor certos, mas pode cair no título "irmão" (o contador fica trocado). Vale conferir os primeiros lotes.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**

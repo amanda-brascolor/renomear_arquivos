@@ -36,6 +36,14 @@ nome no _ESPELHO).
   arquivo) -> ASSOCIADO_ORDEM, se o numero de listagens e de grupos bater.
 Listagem ja associada por outra regra -> nada muda.
 
+Etapa 4 (empate de mesmo valor, decidida com a area em 15/12/2026): documentos
+do lote em REVISAO_EMPATE com os mesmos titulos candidatos e o mesmo papel
+(comprovante ou cobranca), em numero igual ao de titulos. Ordena pela DATA
+(vencimento do titulo; no documento, o vencimento de um unico candidato que
+aparece no texto) e, se a data for a mesma, pela ORDEM DE ENTRADA; liga o
+n-esimo documento ao n-esimo titulo -> ASSOCIADO_ORDEM. Documento sem data
+reconhecida quando os titulos tem datas diferentes -> nada muda.
+
 Resultado por documento: ASSOCIADO (um titulo), ASSOCIADO_FAIXA (titulos
 consecutivos), REVISAO_LOTE_COMPROVANTES, REVISAO_EMPATE (varios titulos empatados) ou REVISAO_SEM_VALOR
 (nenhum valor do lote no documento).
@@ -75,7 +83,7 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-15.3"
+VERSAO_REGRAS = "2026-12-15.4"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
@@ -406,6 +414,54 @@ def associar_listagens(docs: list[Listagem], registros: list[dict[str, str]]) ->
     return novas
 
 
+# --- etapa 4: empate de mesmo valor, por data e ordem de entrada -------------
+
+RE_DATA = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+
+
+@dataclass(frozen=True)
+class DocumentoEmpate:
+    texto: str              # texto do documento
+    associacao: Associacao  # resultado das etapas anteriores
+    ordem: float            # ordem de entrada (data de modificacao)
+    papel: str              # "comprovante" ou "cobranca"
+
+
+def _data(texto: str) -> tuple[int, int, int] | None:
+    m = RE_DATA.search(texto or "")
+    return (int(m.group(3)), int(m.group(2)), int(m.group(1))) if m else None
+
+
+def associar_empates(docs: list[DocumentoEmpate], registros: list[dict[str, str]]) -> dict[int, Associacao]:
+    """Etapa 4 num lote. Devolve {indice em docs: nova associacao}."""
+    por_registro = {int(r["contador"]): r for r in registros}
+    grupos: dict[tuple, list[int]] = defaultdict(list)
+    for i, doc in enumerate(docs):
+        if doc.associacao.status == REVISAO_EMPATE and doc.associacao.candidatos:
+            grupos[(tuple(sorted(doc.associacao.candidatos)), doc.papel)].append(i)
+    novas = {}
+    for (titulos, _), indices in grupos.items():
+        if len(indices) < 2 or len(indices) != len(titulos) or any(t not in por_registro for t in titulos):
+            continue
+        data_titulo = {t: _data(por_registro[t].get("vencimento", "")) for t in titulos}
+        titulos_ord = sorted(titulos, key=lambda t: (data_titulo[t] or (0, 0, 0), t))
+        if len(set(data_titulo.values())) == 1:
+            chave = {i: (0, docs[i].ordem, i) for i in indices}  # mesma data: so a ordem de entrada
+        else:
+            chave = {}
+            for i in indices:
+                no_doc = {data_titulo[t] for t in titulos if data_titulo[t]
+                          and "%02d/%02d/%04d" % data_titulo[t][::-1] in docs[i].texto}
+                if len(no_doc) != 1:
+                    break
+                chave[i] = (no_doc.pop(), docs[i].ordem, i)
+            if len(chave) != len(indices):
+                continue  # documento sem data reconhecida: nao decide
+        for i, titulo in zip(sorted(indices, key=chave.__getitem__), titulos_ord):
+            novas[i] = Associacao(ASSOCIADO_ORDEM, titulo, frozenset({"empate_data_ordem"}), docs[i].associacao.candidatos)
+    return novas
+
+
 # --- execucao sobre a amostra ---------------------------------------------
 
 def _ler_csv(caminho: Path) -> list[dict[str, str]]:
@@ -448,12 +504,14 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
     docs = _ler_csv(inventario)
     etapa1 = []
     textos = []
+    textos_brutos: list[str] = []
     valores_doc: list[frozenset[Decimal]] = []
     for doc in docs:
         registros = lotes.get(doc["lote"], [])
         cache = ler_cache(doc["sha256"], pasta_cache) if doc.get("sha256") else None
         codigos: frozenset[str] = frozenset()
         textos.append(sem_acento("\n".join(cache["textos"])) if cache else "")
+        textos_brutos.append("\n".join(cache["textos"]) if cache else "")
         valores_doc.append(frozenset())
         if not registros:
             assoc = Associacao(SEM_ESPELHO)
@@ -478,6 +536,12 @@ def executar(inventario: Path, classificacao: Path, espelho_csv: Path, destino: 
         listagens = [Listagem(textos[i], final[i][0], _ordem_de_entrada(pasta, docs[i]["caminho_relativo"], i),
                               valores_doc[i]) for i in indices]
         for j, assoc in associar_listagens(listagens, registros).items():
+            final[indices[j]] = (assoc, final[indices[j]][1])
+        # Etapa 4: empates de mesmo valor, pela data e pela ordem de entrada.
+        empates = [DocumentoEmpate(textos_brutos[i], final[i][0], listagens[k].ordem,
+                                   "comprovante" if tipos.get(docs[i]["id_documento"], "").startswith("COMPROVANTE")
+                                   else "cobranca") for k, i in enumerate(indices)]
+        for j, assoc in associar_empates(empates, registros).items():
             final[indices[j]] = (assoc, final[indices[j]][1])
     saida = []
     for doc, d1, (assoc, verificacao) in zip(docs, etapa1, final):
