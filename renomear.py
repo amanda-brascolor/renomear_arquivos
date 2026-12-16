@@ -112,6 +112,54 @@ def copiar(planos: list[Plano], origem: Path, saida: Path) -> int:
     return copiados
 
 
+RE_PREFIXO = re.compile(r"^\s*(\d{1,3})(?:\s*(?:-|e|E)\s*(\d{1,3}))?\b")
+RE_COMP = re.compile(r"\bCOMP\b", re.IGNORECASE)
+
+
+def titulos_do_nome(nome: str) -> tuple[int, int] | None:
+    """Contadores (primeiro, ultimo) do prefixo de um nome no padrao; None se nao houver."""
+    m = RE_PREFIXO.match(nome)
+    if not m:
+        return None
+    primeiro = int(m.group(1))
+    return primeiro, int(m.group(2)) if m.group(2) else primeiro
+
+
+def comparar_com_manual(planos: list[Plano]) -> dict[str, int]:
+    """Compara o nome planejado com o nome atual do arquivo, quando ele ja foi renomeado a mao.
+
+    MESMO_TITULO: mesmo prefixo de contador e mesma marca COMP.
+    SO_MARCA_COMP: mesmo prefixo, mas so um dos dois marca comprovante.
+    TITULO_DIFERENTE: prefixo diferente (erro do sistema ou do nome manual).
+    SEM_NOME_MANUAL: o arquivo original nao tem prefixo de contador.
+    O nome manual pode ter erros: e uma referencia, nao a verdade.
+    """
+    contagem = {"MESMO_TITULO": 0, "SO_MARCA_COMP": 0, "TITULO_DIFERENTE": 0, "SEM_NOME_MANUAL": 0}
+    for p in planos:
+        if p.acao != "RENOMEAR":
+            continue
+        original, planejado = PurePosixPath(p.caminho_relativo).name, PurePosixPath(p.destino).name
+        manual = titulos_do_nome(original)
+        if manual is None:
+            contagem["SEM_NOME_MANUAL"] += 1
+        elif manual != titulos_do_nome(planejado):
+            contagem["TITULO_DIFERENTE"] += 1
+        elif bool(RE_COMP.search(original)) != bool(RE_COMP.search(planejado)):
+            contagem["SO_MARCA_COMP"] += 1
+        else:
+            contagem["MESMO_TITULO"] += 1
+    return contagem
+
+
+def resumo_comparacao(contagem: dict[str, int]) -> str:
+    comparados = contagem["MESMO_TITULO"] + contagem["SO_MARCA_COMP"] + contagem["TITULO_DIFERENTE"]
+    if not comparados:
+        return "comparacao com nome manual: nenhum arquivo com nome manual"
+    mesmo = contagem["MESMO_TITULO"] + contagem["SO_MARCA_COMP"]
+    partes = ", ".join(f"{k}={v}" for k, v in contagem.items())
+    return f"comparacao com nome manual: {partes} | mesmo titulo em {100 * mesmo / comparados:.1f}%"
+
+
 def gravar(planos: list[Plano], destino: Path) -> None:
     with destino.open("w", encoding="utf-8-sig", newline="") as f:
         escritor = csv.DictWriter(f, fieldnames=list(Plano.__dataclass_fields__), delimiter=";")
@@ -133,6 +181,7 @@ def main() -> None:
     gravar(planos, args.plano)
     renomear = sum(p.acao == "RENOMEAR" for p in planos)
     print(f"{len(planos)} documentos | RENOMEAR={renomear}, REVISAO={len(planos) - renomear} | plano: {args.plano}")
+    print(resumo_comparacao(comparar_com_manual(planos)))
     if args.executar:
         if not args.pasta or not args.saida:
             parser.error("--executar precisa de --pasta e --saida")

@@ -5,8 +5,10 @@
 Um comando processa a pasta do mes inteira (subpastas de cada dia, cada uma com o seu `_ESPELHO`):
 
 ```powershell
-.venv\Scripts\python.exe processar_pasta.py --pasta "<pasta do mes>" --saida "<pasta de saida>" --executar
+.venv\Scripts\python.exe processar_pasta.py --pasta "<pasta do mes>" --executar
 ```
+
+- A pasta de saida padrao e `_RENOMEADOS`, dentro da pasta do mes (use `--saida` para outra). Subpastas que comecam com `_` sao ignoradas na leitura.
 
 - Os PDFs originais **nunca** sao alterados: o resultado e uma **copia** renomeada na pasta de saida, na mesma estrutura de subpastas.
 - Sem `--executar`, nada e copiado: so o plano (`renomeacao.csv`), para conferir antes.
@@ -24,6 +26,14 @@ Um comando processa a pasta do mes inteira (subpastas de cada dia, cada uma com 
 O nome do fornecedor e cortado em 30 caracteres, numa fronteira de palavra. Nomes repetidos no mesmo dia ganham ` (2)`, ` (3)`...
 
 **Desempenho na amostra** (janeiro e fevereiro de 2026, comparado com a renomeacao manual corrigida pela area): quando o sistema decide sozinho, acerta o titulo em 98,7% (janeiro) e 99,2% (fevereiro). Cerca de 11% dos documentos vao para revisao. Detalhes em `relatorio_associacao.md`.
+
+**Metricas no resumo do comando** (aparecem na tela ao final de cada etapa):
+
+- Etapa 6, linha `gabarito:` - decisao do sistema contra o nome manual dos arquivos. Taxa de acerto = CERTO / (CERTO + ERRADO). REVISAO = enviados para revisao; SEM_GABARITO = sem nome manual para comparar.
+- Etapa 8, linha `comparacao com nome manual:` - nome planejado contra o nome atual. MESMO_TITULO (mesmo contador e mesma marca COMP.), SO_MARCA_COMP (mesmo contador, so a marca de comprovante difere), TITULO_DIFERENTE, SEM_NOME_MANUAL, e o percentual de mesmo titulo.
+- Etapa 5 - `OK` por dia; `TOTAL_GRUPO_DIVERGENTE` indica um `_ESPELHO` para conferir.
+
+O nome manual pode ter erros: e uma referencia, nao a verdade. Primeira rodada de um mes demora (OCR, ~2 h em junho); as seguintes reaproveitam o texto em `textos_cache/`. Ao repetir `--executar`, as copias ja existentes nao sao sobrescritas; apague ou renomeie a `_RENOMEADOS` anterior para recriar tudo.
 
 Etapas (cada uma tambem pode ser rodada sozinha): inventario e OCR -> texto -> codigos de barras -> tipo documental -> leitura do `_ESPELHO` -> associacao -> conferencia por titulo -> nome final (`renomear.py`).
 

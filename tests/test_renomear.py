@@ -5,7 +5,8 @@ from pathlib import Path
 
 from espelho import localizar_espelhos
 from inventario_documental import listar_pdfs
-from renomear import copiar, cortar_fornecedor, limpar, nome_final, planejar, sem_colisao
+from renomear import (Plano, comparar_com_manual, copiar, cortar_fornecedor, limpar, nome_final, planejar,
+                      resumo_comparacao, sem_colisao, titulos_do_nome)
 
 
 def titulo(contador, nf="0001234567", fornecedor="Fornecedor Exemplo Ltda"):
@@ -94,6 +95,34 @@ class SaidaDentroDaPastaTests(unittest.TestCase):
                 (mes / rel).write_bytes(b"%PDF-1.4")
             self.assertEqual([p.relative_to(mes).as_posix() for p in listar_pdfs(mes)], ["DIA 14/scan.pdf"])
             self.assertEqual([p.relative_to(mes).as_posix() for p in localizar_espelhos(mes)], ["DIA 14/_ESPELHO.pdf"])
+
+
+class ComparacaoComNomeManualTests(unittest.TestCase):
+    def plano(self, original, destino, acao="RENOMEAR"):
+        return Plano("D1", f"DIA 01/{original}", "DIA 01", "", "ASSOCIADO", f"DIA 01/{destino}", acao, "")
+
+    def test_prefixo_do_nome(self):
+        self.assertEqual(titulos_do_nome("07 COMP. 123 Alfa.pdf"), (7, 7))
+        self.assertEqual(titulos_do_nome("03 - 05 123 Alfa.pdf"), (3, 5))
+        self.assertIsNone(titulos_do_nome("0001234567 Alfa.pdf"))
+        self.assertIsNone(titulos_do_nome("boleto.pdf"))
+
+    def test_contagem(self):
+        planos = [
+            self.plano("07 Alfa.pdf", "07 123 Alfa.pdf"),
+            self.plano("7 COMP. Alfa.pdf", "07 COMP. 123 Alfa.pdf"),
+            self.plano("08 Comprovante Alfa.pdf", "08 COMP. 123 Alfa.pdf"),
+            self.plano("09 Compesa.pdf", "10 123 Compesa.pdf"),
+            self.plano("boleto.pdf", "11 123 Beta.pdf"),
+            self.plano("12 Gama.pdf", "_REVISAO/12 Gama.pdf", acao="REVISAO"),
+        ]
+        contagem = comparar_com_manual(planos)
+        self.assertEqual(contagem, {"MESMO_TITULO": 2, "SO_MARCA_COMP": 1, "TITULO_DIFERENTE": 1, "SEM_NOME_MANUAL": 1})
+        self.assertIn("mesmo titulo em 75.0%", resumo_comparacao(contagem))
+
+    def test_sem_nomes_manuais(self):
+        contagem = comparar_com_manual([self.plano("boleto.pdf", "01 123 Alfa.pdf")])
+        self.assertIn("nenhum arquivo com nome manual", resumo_comparacao(contagem))
 
 
 if __name__ == "__main__":
