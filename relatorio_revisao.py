@@ -24,8 +24,8 @@ MOTIVOS = {
                       "Escolha o certo entre os candidatos.",
     "REVISAO_LOTE_COMPROVANTES": "PDF com vários comprovantes: a soma não corresponde a um único título.",
     "REVISAO_DIVERGENCIA": "O documento e o seu par (mesmo codigo de barras) apontam para títulos diferentes.",
-    "SEM_ESPELHO": "Não foi possível ler o _ESPELHO do dia: ele não está na pasta ou foi salvo sem texto "
-                   "(ex.: Microsoft Print to PDF). Veja a etapa 5 do processamento.",
+    "SEM_ESPELHO": "Não foi possível ler o _ESPELHO do dia: ele não está na pasta, ou foi salvo sem texto "
+                   "e nem o OCR conseguiu ler. Veja a etapa 5 do processamento.",
     "SEM_TEXTO": "Não foi possível ler o texto do documento.",
     "TITULO_FORA_DO_ESPELHO": "O título encontrado não está no _ESPELHO lido deste dia.",
 }

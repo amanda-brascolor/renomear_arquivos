@@ -22,7 +22,7 @@ Este programa lê os PDFs de cada dia, encontra o título do `_ESPELHO` de cada 
 
 Cada pasta de dia precisa ter o seu `_ESPELHO`. Um dia sem `_ESPELHO` vai inteiro para revisão.
 
-**O `_ESPELHO` precisa ter texto.** Abra o PDF e tente procurar uma palavra com Ctrl+F (ou selecionar um trecho com o mouse). Se não encontrar nada, o programa também não vai conseguir ler. Isso acontece, por exemplo, quando o relatório é salvo pela impressora **"Microsoft Print to PDF"**, que transforma as letras em desenho. Salve o relatório do ERP do mesmo jeito dos meses anteriores (PDF com texto).
+**`_ESPELHO` sem texto.** Quando o relatório é salvo pela impressora **"Microsoft Print to PDF"**, as letras viram desenho (o Ctrl+F não encontra nada no PDF). O programa então lê o `_ESPELHO` por OCR: é mais lento (cerca de 1 minuto por `_ESPELHO`) e o resultado é conferido com os totais impressos do relatório. Na janela, a etapa 5 mostra **"(lido por OCR) -> OK"** quando tudo confere. Se aparecer outra coisa no lugar de OK, confira esse dia com atenção ou salve o relatório do ERP como PDF com texto, como nos meses anteriores.
 
 ### 2. Rode o programa
 

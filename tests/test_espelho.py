@@ -225,9 +225,54 @@ class TestEspelhoSemTexto(unittest.TestCase):
             doc.save(caminho)
             doc.close()
             resultado = ler_espelho(caminho)
-        self.assertEqual(resultado.erro, SEM_TEXTO_DIGITAL)
+        self.assertTrue(resultado.erro.startswith(SEM_TEXTO_DIGITAL))
         self.assertEqual(resultado.registros, [])
         self.assertIn("Print to PDF", conferir_totais(resultado)[0])
+
+
+class TestEspelhoPorOcr(unittest.TestCase):
+    """Leitura de _ESPELHO sem texto: colunas medidas no cabecalho lido por OCR (dados sinteticos)."""
+
+    CABECALHO = [("Lançame", 12.5), ("Emissão", 47.3), ("Conta", 99.6), ("Nro", 122.9), ("NF", 139.7),
+                 ("Nome", 183.6), ("fornecedor", 208.8), ("Observações", 274.1), ("Valor", 451.2),
+                 ("Vencimento", 512.6), ("Conf.", 644.2), ("Forma", 669.6), ("Data", 721.9),
+                 ("inclusão", 741.8), ("Descrição", 784.6), ("conta", 823.9)]
+
+    def test_colunas_do_cabecalho(self):
+        from espelho import colunas_do_cabecalho, coluna_de
+        colunas = colunas_do_cabecalho(self.CABECALHO)
+        self.assertEqual(coluna_de(12.2, colunas), "lancamento")
+        self.assertEqual(coluna_de(108.0, colunas), "contador")
+        self.assertEqual(coluna_de(123.4, colunas), "nro_nf")
+        self.assertEqual(coluna_de(205.4, colunas), "fornecedor")
+        self.assertEqual(coluna_de(464.9, colunas), "valor")
+        self.assertEqual(coluna_de(721.9, colunas), "data_inclusao")
+        self.assertEqual(coluna_de(819.4, colunas), "descricao_conta")
+
+    def test_pagina_ocr_vira_registros(self):
+        from espelho import colunas_do_cabecalho, interpretar_paginas, limpar_registros_ocr, linhas_ocr
+        palavras = [("Relatório", 12, 30, 60), ("Contas", 62, 30, 90), ("a", 92, 30, 95), ("Pagar", 97, 30, 120),
+                    ("por", 122, 30, 135), ("Vencimento", 137, 30, 180)]
+        palavras += [(t, x, 80, x + 20) for t, x in self.CABECALHO]
+        palavras += [("Descrição:", 18, 110, 60), ("Banco", 62, 110, 90), ("Exemplo", 92, 110, 120)]
+        palavras += [("NFFO05", 12.2, 130, 40), ("04/11/2026", 47.5, 130, 90), ("I0", 108, 130, 115),
+                     ("000001234", 123.4, 130, 170), ("Fornecedor", 183.6, 130, 230), ("Exemplo", 232, 130, 260),
+                     ("1.234,56", 464.9, 130, 500), ("01/12/2026", 512.9, 130, 550)]
+        linhas = linhas_ocr(palavras)
+        cabecalho = [linha for linha in linhas if linha[0].texto.startswith("Lan")][0]
+        colunas = colunas_do_cabecalho([(t.texto, t.x0) for t in cabecalho])
+        resultado = interpretar_paginas("x", [(1, linhas)], {1: colunas})
+        registros = limpar_registros_ocr(resultado.registros)
+        self.assertEqual(len(registros), 1)
+        r = registros[0]
+        self.assertEqual((r.contador, r.nro_nf, r.fornecedor, r.valor, r.grupo),
+                         ("10", "000001234", "Fornecedor Exemplo", "1.234,56", "Banco Exemplo"))
+
+    def test_contador_ocr(self):
+        from espelho import contador_ocr
+        self.assertEqual(contador_ocr("| 20"), "20")
+        self.assertEqual(contador_ocr("I4"), "14")
+        self.assertEqual(contador_ocr("ES)"), "ES)")
 
 
 if __name__ == "__main__":

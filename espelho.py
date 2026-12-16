@@ -31,6 +31,7 @@ PASTA_PADRAO = BASE_DIR / "amostra"
 VERSAO_PARSER = "2026-12-10.1"
 
 TITULO_RELATORIO = "Relatório Contas a Pagar por Vencimento"
+TITULO_CURTO = "Contas a Pagar por Vencimento"
 ROTULO_CABECALHO = "Lançamento"
 
 # Inicio (x0, em pontos) de cada coluna no leiaute do ERP, medido no
@@ -153,9 +154,9 @@ def normalizar_nro_nf(nro_nf: str) -> str:
     return nro_nf
 
 
-def coluna_de(x0: float) -> str:
-    nome = COLUNAS[0][1]
-    for inicio, coluna in COLUNAS:
+def coluna_de(x0: float, colunas: tuple[tuple[float, str], ...] = COLUNAS) -> str:
+    nome = colunas[0][1]
+    for inicio, coluna in colunas:
         if x0 + 0.5 >= inicio:
             nome = coluna
         else:
@@ -214,10 +215,10 @@ def _texto(trechos: list[Trecho]) -> str:
     return " ".join(t.texto.strip() for t in trechos)
 
 
-def _campos(trechos: list[Trecho]) -> dict[str, str]:
+def _campos(trechos: list[Trecho], colunas: tuple[tuple[float, str], ...] = COLUNAS) -> dict[str, str]:
     campos: dict[str, str] = {}
     for t in trechos:
-        coluna = coluna_de(t.x0)
+        coluna = coluna_de(t.x0, colunas)
         texto = t.texto.strip()
         campos[coluna] = f"{campos[coluna]} {texto}" if coluna in campos else texto
     # Lancamento curto pode vir colado a emissao no mesmo trecho.
@@ -244,8 +245,14 @@ def _campos(trechos: list[Trecho]) -> dict[str, str]:
     return campos
 
 
-def interpretar_paginas(arquivo: str, paginas: list[tuple[int, list[list[Trecho]]]]) -> ResultadoEspelho:
-    """Interpreta paginas ja reduzidas a linhas de trechos (testavel sem PDF)."""
+def interpretar_paginas(arquivo: str, paginas: list[tuple[int, list[list[Trecho]]]],
+                        colunas_por_pagina: dict[int, tuple[tuple[float, str], ...]] | None = None) -> ResultadoEspelho:
+    """Interpreta paginas ja reduzidas a linhas de trechos (testavel sem PDF).
+
+    colunas_por_pagina: inicio das colunas medido no cabecalho de cada pagina (paginas lidas
+    por OCR, cujo leiaute pode variar); as demais usam COLUNAS.
+    """
+    colunas_por_pagina = colunas_por_pagina or {}
     resultado = ResultadoEspelho(arquivo=arquivo)
     data_referencia = ""
     grupo = ""
@@ -253,16 +260,17 @@ def interpretar_paginas(arquivo: str, paginas: list[tuple[int, list[list[Trecho]
 
     for numero, linhas in paginas:
         texto_pagina = "\n".join(_texto(linha) for linha in linhas[:3])
-        if TITULO_RELATORIO not in texto_pagina:
+        if TITULO_RELATORIO not in texto_pagina and TITULO_CURTO not in texto_pagina:
             resultado.paginas_outras.append(numero)
             continue
         resultado.paginas_relatorio.append(numero)
+        colunas = colunas_por_pagina.get(numero, COLUNAS)
         for linha in linhas:
             if not linha:
                 continue
             texto = _texto(linha)
             primeiro = linha[0]
-            if texto.startswith(ROTULO_CABECALHO) or TITULO_RELATORIO in texto or "Pág.:" in texto:
+            if texto.startswith(ROTULO_CABECALHO[:4]) or TITULO_CURTO in texto or "Pág.:" in texto:
                 ultimo = None
                 continue
             m_filtro = re.match(r"^(Vencimento/Pgto|Liquidado|Empresa)\s*:\s*(.*)$", texto)
@@ -277,7 +285,7 @@ def interpretar_paginas(arquivo: str, paginas: list[tuple[int, list[list[Trecho]
                 grupo = texto.split(":", 1)[1].strip()
                 ultimo = None
                 continue
-            campos = _campos(linha)
+            campos = _campos(linha, colunas)
             if "lancamento" in campos and "contador" in campos:
                 registro = RegistroEspelho(
                     arquivo=arquivo, pagina=numero, data_referencia=data_referencia,
@@ -309,6 +317,115 @@ def interpretar_paginas(arquivo: str, paginas: list[tuple[int, list[list[Trecho]
     return resultado
 
 
+# ---------------------------------------------------------- _ESPELHO sem texto
+
+# Rotulo do cabecalho (inicio da palavra lida por OCR) -> coluna. O _ESPELHO
+# "impresso" (ex.: Microsoft Print to PDF) desenha as letras e pode mudar o leiaute
+# (outra largura de pagina, coluna "Data inclusao", colunas cortadas a direita);
+# por isso as colunas sao medidas no cabecalho de cada pagina.
+ROTULOS_OCR: tuple[tuple[str, str], ...] = (
+    ("lanç", "lancamento"), ("lanc", "lancamento"), ("emiss", "emissao"), ("conta", "contador"),
+    ("nro", "nro_nf"), ("nome", "fornecedor"), ("observ", "observacoes"), ("valor", "valor"),
+    ("vencim", "vencimento"), ("acrés", "acrescimos"), ("acres", "acrescimos"), ("descri", "descricao_conta"), ("desc", "desconto"),
+    ("adian", "adiantamento"), ("conf", "conferido"), ("forma", "forma_pgto"), ("liqu", "liquidado"),
+    ("data", "data_inclusao"),
+)
+MARGEM_COLUNA = 3.0      # o campo pode comecar um pouco antes do rotulo
+DPI_OCR_ESPELHO = 300
+
+
+def colunas_do_cabecalho(palavras: list[tuple[str, float]]) -> tuple[tuple[float, str], ...]:
+    """(texto, x0) das palavras da linha de cabecalho -> inicio de cada coluna."""
+    colunas: dict[str, float] = {}
+    for texto, x0 in sorted(palavras, key=lambda p: p[1]):
+        chave = texto.strip().casefold()
+        for prefixo, coluna in ROTULOS_OCR:
+            # "Conta" e o contador (antes do Nro NF); "Descricao conta" ja foi tratado por "descri".
+            if chave.startswith(prefixo) and coluna not in colunas:
+                if coluna == "contador" and "nro_nf" in colunas:
+                    continue
+                colunas[coluna] = max(0.0, x0 - MARGEM_COLUNA)
+                break
+    colunas["lancamento"] = 0.0
+    return tuple(sorted(((x, c) for c, x in colunas.items()), key=lambda i: i[0]))
+
+
+def linhas_ocr(palavras: list[tuple[str, float, float, float]], tolerancia: float = 3.0) -> list[list[Trecho]]:
+    """(texto, x0, topo, x1) em pontos -> linhas de trechos, agrupando pela altura."""
+    linhas: list[list[tuple[str, float, float, float]]] = []
+    for palavra in sorted(palavras, key=lambda p: (p[2], p[1])):
+        if linhas and abs(palavra[2] - linhas[-1][0][2]) <= tolerancia:
+            linhas[-1].append(palavra)
+        else:
+            linhas.append([palavra])
+    return [[Trecho(x0, x1, texto) for texto, x0, _, x1 in sorted(linha, key=lambda p: p[1])] for linha in linhas]
+
+
+def _palavras_ocr(pagina_pdfium, tesseract: Path) -> list[tuple[str, float, float, float]]:
+    import io
+    from avaliacao_ocr import _png, _tesseract
+
+    escala = DPI_OCR_ESPELHO / 72
+    imagem = pagina_pdfium.render(scale=escala).to_pil().convert("L")
+    tsv = _tesseract(tesseract, _png(imagem), ["-l", "por", "--psm", "6", "tsv"])
+    palavras = []
+    for r in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
+        texto = (r.get("text") or "").strip()
+        if r.get("level") == "5" and texto:
+            esquerda, largura, topo = int(r["left"]), int(r["width"]), int(r["top"])
+            palavras.append((texto, esquerda / escala, topo / escala, (esquerda + largura) / escala))
+    return palavras
+
+
+def ler_espelho_por_ocr(caminho: Path, tesseract: Path) -> ResultadoEspelho:
+    """Le um _ESPELHO sem texto digital por OCR; colunas medidas no cabecalho de cada pagina."""
+    import pypdfium2 as pdfium
+
+    documento = pdfium.PdfDocument(str(caminho))
+    paginas, colunas_por_pagina = [], {}
+    for numero in range(1, len(documento) + 1):
+        linhas = linhas_ocr(_palavras_ocr(documento[numero - 1], tesseract))
+        for linha in linhas:
+            if linha and linha[0].texto.casefold().startswith(("lanç", "lanc")) and len(linha) >= 5:
+                colunas_por_pagina[numero] = colunas_do_cabecalho([(t.texto, t.x0) for t in linha])
+                break
+        paginas.append((numero, linhas))
+    documento.close()
+    resultado = interpretar_paginas(str(caminho), paginas, colunas_por_pagina)
+    resultado.registros = limpar_registros_ocr(resultado.registros)
+    resultado.filtros["leitura"] = "OCR"
+    if not resultado.paginas_relatorio:
+        resultado.erro = SEM_TEXTO_DIGITAL + " O OCR tambem nao encontrou o relatorio."
+    return resultado
+
+
+def contador_ocr(texto: str) -> str:
+    """Ruido tipico do OCR no contador: borda da tabela ('| 20') e letras no lugar de digitos ('I0')."""
+    limpo = re.sub(r"[|\s]", "", texto).translate(str.maketrans("IlOo", "1100"))
+    return limpo if limpo.isdigit() else texto
+
+
+def limpar_registros_ocr(registros: list[RegistroEspelho]) -> list[RegistroEspelho]:
+    """Corrige o contador e descarta linhas que o OCR tomou por titulo sem contador nem valor."""
+    limpos = []
+    for r in registros:
+        r.contador = contador_ocr(r.contador)
+        if not r.contador.isdigit() and valor_decimal(r.valor) is None:
+            continue
+        alertas = [a for a in r.alertas.split(";") if a and not (a == "CONTADOR_ILEGIVEL" and r.contador.isdigit())]
+        r.alertas = ";".join(alertas)
+        limpos.append(r)
+    return limpos
+
+
+def _tesseract_padrao() -> Path | None:
+    import os
+    from avaliacao_ocr import TESSERACT_PADRAO
+
+    caminho = Path(os.environ.get("TESSERACT_CMD", TESSERACT_PADRAO))
+    return caminho if caminho.is_file() else None
+
+
 SEM_TEXTO_DIGITAL = ("SEM_TEXTO: o PDF nao tem texto (as letras foram desenhadas como imagem, "
                      "ex.: Microsoft Print to PDF). Salve o relatorio do ERP como PDF com texto.")
 
@@ -317,9 +434,14 @@ def ler_espelho(caminho: Path) -> ResultadoEspelho:
     caminho = Path(caminho)
     try:
         with pdfplumber.open(caminho) as pdf:
-            if not any(p.chars for p in pdf.pages):
+            sem_texto = not any(p.chars for p in pdf.pages)
+            paginas = [] if sem_texto else [(i, linhas_da_pagina(p)) for i, p in enumerate(pdf.pages, start=1)]
+        if sem_texto:
+            # Letras desenhadas (ex.: Microsoft Print to PDF): le por OCR, se o Tesseract existir.
+            tesseract = _tesseract_padrao()
+            if tesseract is None:
                 return ResultadoEspelho(arquivo=str(caminho), erro=SEM_TEXTO_DIGITAL)
-            paginas = [(i, linhas_da_pagina(p)) for i, p in enumerate(pdf.pages, start=1)]
+            return ler_espelho_por_ocr(caminho, tesseract)
     except Exception as exc:  # PDF corrompido ou ilegivel: registra e segue
         return ResultadoEspelho(arquivo=str(caminho), erro=f"{type(exc).__name__}: {exc}")
     return interpretar_paginas(str(caminho), paginas)
@@ -506,7 +628,8 @@ def main() -> None:
         todos.extend(resultado.registros)
         situacao = "OK" if not problemas else "; ".join(problemas)
         print(f"{relativo}: {len(resultado.registros)} registros, "
-              f"paginas do relatorio {resultado.paginas_relatorio} -> {situacao}")
+              f"paginas do relatorio {resultado.paginas_relatorio}"
+              f"{' (lido por OCR)' if resultado.filtros.get('leitura') == 'OCR' else ''} -> {situacao}")
         if args.conferir_nomes:
             vizinhos = [p.name for p in caminho.parent.iterdir()
                         if p.is_file() and p.suffix.lower() == ".pdf" and p != caminho
