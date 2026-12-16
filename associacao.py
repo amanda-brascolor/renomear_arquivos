@@ -539,6 +539,8 @@ def _ler_csv(caminho: Path) -> list[dict[str, str]]:
 def registros_por_lote(linhas_espelho: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
     lotes: dict[str, list[dict[str, str]]] = defaultdict(list)
     for linha in linhas_espelho:
+        if not linha.get("contador", "").isdigit():
+            continue  # contador ilegivel: o titulo nao pode ser nomeado (fica com alerta no espelho.csv)
         lotes[str(PurePosixPath(linha["arquivo"].replace("\\", "/")).parent)].append(linha)
     return lotes
 

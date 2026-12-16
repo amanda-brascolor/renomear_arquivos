@@ -268,6 +268,24 @@ class TestEspelhoPorOcr(unittest.TestCase):
         self.assertEqual((r.contador, r.nro_nf, r.fornecedor, r.valor, r.grupo),
                          ("10", "000001234", "Fornecedor Exemplo", "1.234,56", "Banco Exemplo"))
 
+    def test_contador_ilegivel_deduzido_pela_sequencia(self):
+        from espelho import RegistroEspelho, limpar_registros_ocr
+        def reg(contador, valor="10,00", alertas=""):
+            return RegistroEspelho(arquivo="x", pagina=1, data_referencia="", grupo="", contador=contador,
+                                   valor=valor, alertas=alertas)
+        regs = limpar_registros_ocr([reg("1º", alertas="CONTADOR_ILEGIVEL"), reg("2"), reg("3"),
+                                     reg("x9", alertas="CONTADOR_ILEGIVEL"), reg("5")])
+        self.assertEqual([r.contador for r in regs], ["1", "2", "3", "4", "5"])
+        self.assertEqual([r.alertas for r in regs], [""] * 5)
+        sem_saida = limpar_registros_ocr([reg("1"), reg("??", alertas="CONTADOR_ILEGIVEL"), reg("5")])
+        self.assertEqual(sem_saida[1].alertas, "CONTADOR_ILEGIVEL")
+
+    def test_titulo_com_contador_ilegivel_fica_fora_da_associacao(self):
+        from associacao import registros_por_lote
+        lotes = registros_por_lote([{"arquivo": "DIA 01/_ESPELHO.pdf", "contador": "1º"},
+                                    {"arquivo": "DIA 01/_ESPELHO.pdf", "contador": "2"}])
+        self.assertEqual([r["contador"] for r in lotes["DIA 01"]], ["2"])
+
     def test_contador_ocr(self):
         from espelho import contador_ocr
         self.assertEqual(contador_ocr("| 20"), "20")

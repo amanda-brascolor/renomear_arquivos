@@ -406,12 +406,28 @@ def contador_ocr(texto: str) -> str:
 
 
 def limpar_registros_ocr(registros: list[RegistroEspelho]) -> list[RegistroEspelho]:
-    """Corrige o contador e descarta linhas que o OCR tomou por titulo sem contador nem valor."""
-    limpos = []
+    """Corrige o contador e descarta linhas que o OCR tomou por titulo sem contador nem valor.
+
+    O ERP numera os titulos em sequencia (1, 2, 3...). Um contador ilegivel ('1º') e
+    deduzido dos vizinhos quando a sequencia nao deixa duvida; senao fica com alerta.
+    """
+    candidatos = []
     for r in registros:
         r.contador = contador_ocr(r.contador)
         if not r.contador.isdigit() and valor_decimal(r.valor) is None:
             continue
+        candidatos.append(r)
+    for i, r in enumerate(candidatos):
+        if r.contador.isdigit():
+            continue
+        anterior = candidatos[i - 1].contador if i > 0 else "0"
+        seguinte = candidatos[i + 1].contador if i + 1 < len(candidatos) else ""
+        if anterior.isdigit() and seguinte.isdigit() and int(seguinte) == int(anterior) + 2:
+            r.contador = str(int(anterior) + 1)
+        elif anterior.isdigit() and not seguinte and re.sub(r"\D", "", r.contador) == str(int(anterior) + 1):
+            r.contador = str(int(anterior) + 1)
+    limpos = []
+    for r in candidatos:
         alertas = [a for a in r.alertas.split(";") if a and not (a == "CONTADOR_ILEGIVEL" and r.contador.isdigit())]
         r.alertas = ";".join(alertas)
         limpos.append(r)
