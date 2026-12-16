@@ -188,6 +188,34 @@ def gravar(planos: list[Plano], destino: Path) -> None:
         escritor.writerows(p.__dict__ for p in planos)
 
 
+RELATORIO = "_RELATORIO_REVISAO.xlsx"
+
+
+def gerar_relatorio(planos: list[Plano], associacao_csv: Path, espelho_csv: Path, titulos_csv: Path | None,
+                    destino: Path, pasta: Path | None, copias: bool) -> Path:
+    """Planilha da equipe: documentos em revisao (motivo claro, link) e titulos sem comprovante.
+
+    Com copias=True o link aponta para a copia em _REVISAO (relativo a planilha, que fica na
+    pasta de saida); senao, para o original na pasta do mes, quando ela e conhecida.
+    """
+    from relatorio_revisao import gravar_xlsx, link_para, montar
+
+    candidatos = {l["id_documento"]: l.get("candidatos", "") for l in _ler_csv(associacao_csv)}
+    espelho = {lote: {r["contador"]: r for r in regs} for lote, regs in registros_por_lote(_ler_csv(espelho_csv)).items()}
+    titulos = _ler_csv(titulos_csv) if titulos_csv and titulos_csv.is_file() else []
+    links = {}
+    for p in planos:
+        if p.acao != "REVISAO":
+            continue
+        if copias:
+            links[p.id_documento] = link_para(p.destino)
+        elif pasta:
+            alvo = os.path.relpath((pasta / p.caminho_relativo).resolve(), destino.parent.resolve())
+            links[p.id_documento] = link_para(alvo)
+    gravar_xlsx(destino, montar(planos, candidatos, titulos, espelho, links))
+    return destino
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--associacao", type=Path, required=True)
@@ -197,6 +225,7 @@ def main() -> None:
     parser.add_argument("--pasta", type=Path, help="Pasta de origem dos PDFs (necessaria com --executar)")
     parser.add_argument("--saida", type=Path, help="Pasta onde as copias renomeadas serao criadas")
     parser.add_argument("--executar", action="store_true", help="Copiar de fato; sem isso, so gera o plano")
+    parser.add_argument("--titulos", type=Path, help="CSV da conferencia por titulo (completude.py), para a planilha")
     args = parser.parse_args()
     planos = planejar(args.associacao, args.classificacao, args.espelho)
     gravar(planos, args.plano)
@@ -209,6 +238,9 @@ def main() -> None:
         if args.saida.resolve() == args.pasta.resolve():
             parser.error("--saida deve ser diferente de --pasta: os originais nao sao alterados")
         print(f"{copiar(planos, args.pasta, args.saida)} arquivos copiados para {args.saida}")
+    relatorio = args.saida / RELATORIO if args.executar else args.plano.parent / "relatorio_revisao.xlsx"
+    gerar_relatorio(planos, args.associacao, args.espelho, args.titulos, relatorio, args.pasta, args.executar)
+    print(f"planilha de revisao: {relatorio}")
 
 
 if __name__ == "__main__":

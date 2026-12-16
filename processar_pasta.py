@@ -36,7 +36,7 @@ def etapas(pasta: Path, trabalho: Path, saida: Path | None, executar: bool) -> l
     inv, cla, esp = trabalho / "inventario.csv", trabalho / "classificacao.csv", trabalho / "espelho.csv"
     ass, tit, ren = trabalho / "associacao.csv", trabalho / "titulos.csv", trabalho / "renomeacao.csv"
     final = ["renomear.py", "--associacao", ass, "--classificacao", cla, "--espelho", esp, "--plano", ren,
-             "--pasta", pasta]
+             "--pasta", pasta, "--titulos", tit]
     if executar:
         final += ["--saida", saida, "--executar"]
     lista = [

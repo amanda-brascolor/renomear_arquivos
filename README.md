@@ -14,6 +14,7 @@ Um comando processa a pasta do mes inteira (subpastas de cada dia, cada uma com 
 - Sem `--executar`, nada e copiado: so o plano (`renomeacao.csv`), para conferir antes.
 - Documentos que o sistema nao decidiu com seguranca vao para a subpasta `_REVISAO` de cada dia, com o nome original. O motivo fica na coluna `motivo` do plano.
 - Os CSVs de trabalho ficam em `trabalho/<nome da pasta>/` e tem dados reais; ficam fora do Git.
+- **Planilha de revisao para a equipe:** com `--executar`, a pasta de saida ganha `_RELATORIO_REVISAO.xlsx`, com duas abas: *Documentos em revisao* (dia, arquivo, link para abrir o PDF, tipo, motivo em frase clara, titulos candidatos) e *Titulos sem comprovante* (dia, contador, fornecedor, NF, valor, vencimento). Sem `--executar`, a mesma planilha fica em `trabalho/<nome da pasta>/relatorio_revisao.xlsx`, com link para o original. Tem dados reais: nao compartilhar fora da rede interna.
 
 **Padrao do nome final** (confirmado com a area em 15/12/2026): contador do `_ESPELHO` + NRO NF + nome do fornecedor. O valor e o codigo de barras nao entram no nome.
 

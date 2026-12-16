@@ -132,5 +132,42 @@ class ComparacaoComNomeManualTests(unittest.TestCase):
         self.assertIn("nenhum arquivo com nome manual", resumo_comparacao(contagem))
 
 
+class RelatorioRevisaoTests(unittest.TestCase):
+    def test_planilha_com_motivo_claro_link_e_titulo_sem_comprovante(self):
+        import zipfile
+        from xml.dom.minidom import parseString
+        from relatorio_revisao import motivo_claro
+        from renomear import gerar_relatorio
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            gravar_csv(tmp / "assoc.csv", [{"id_documento": "D1", "candidatos": "3 4"}])
+            gravar_csv(tmp / "esp.csv", [{"arquivo": "DIA 01/_ESPELHO.pdf", "contador": "5", "fornecedor": "Alfa",
+                                          "nro_nf": "123", "valor": "10,00", "vencimento": "01/06/2026"}])
+            gravar_csv(tmp / "tit.csv", [{"lote": "DIA 01", "contador": "5", "status": "SEM_COMPROVANTE",
+                                          "forma_pgto": "Boleto", "em_revisao": "1"},
+                                         {"lote": "DIA 01", "contador": "6", "status": "COMPROVANTE_OK"}])
+            planos = [Plano("D1", "DIA 01/x.pdf", "DIA 01", "BOLETO_COBRANCA", "REVISAO_EMPATE",
+                            "DIA 01/_REVISAO/x.pdf", "REVISAO", "REVISAO_EMPATE"),
+                      Plano("D2", "DIA 01/y.pdf", "DIA 01", "", "ASSOCIADO", "DIA 01/05 y.pdf", "RENOMEAR", "")]
+            destino = gerar_relatorio(planos, tmp / "assoc.csv", tmp / "esp.csv", tmp / "tit.csv",
+                                      tmp / "saida" / "_RELATORIO_REVISAO.xlsx", None, copias=True)
+            with zipfile.ZipFile(destino) as z:
+                for nome in z.namelist():
+                    parseString(z.read(nome))
+                aba1 = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
+                aba2 = z.read("xl/worksheets/sheet2.xml").decode("utf-8")
+                rels = z.read("xl/worksheets/_rels/sheet1.xml.rels").decode("utf-8")
+        self.assertIn(motivo_claro("REVISAO_EMPATE"), aba1)
+        self.assertIn("3, 4", aba1)
+        self.assertNotIn("y.pdf", aba1)
+        self.assertIn('Target="DIA%2001/_REVISAO/x.pdf"', rels)
+        self.assertIn("Alfa", aba2)
+        self.assertEqual(aba2.count("<row "), 2)
+
+    def test_motivo_desconhecido_fica_visivel(self):
+        from relatorio_revisao import motivo_claro
+        self.assertEqual(motivo_claro("NOVO_MOTIVO"), "NOVO_MOTIVO")
+
+
 if __name__ == "__main__":
     unittest.main()
