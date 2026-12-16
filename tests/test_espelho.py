@@ -212,5 +212,23 @@ class TestLocalizacao(unittest.TestCase):
             self.assertEqual(sorted(nomes), sorted(["_ESPELHO .pdf", "_ESPELHO.pdf", "_ESPELHO _merged (4).pdf"]))
 
 
+class TestEspelhoSemTexto(unittest.TestCase):
+    def test_pdf_com_letras_desenhadas_avisa_sem_texto(self):
+        import tempfile
+        import fitz
+        from espelho import SEM_TEXTO_DIGITAL, conferir_totais, ler_espelho
+        with tempfile.TemporaryDirectory() as tmp:
+            caminho = Path(tmp) / "_ESPELHO.pdf"
+            doc = fitz.open()
+            pagina = doc.new_page()
+            pagina.draw_line((50, 50), (300, 50))  # so desenho, nenhum caractere
+            doc.save(caminho)
+            doc.close()
+            resultado = ler_espelho(caminho)
+        self.assertEqual(resultado.erro, SEM_TEXTO_DIGITAL)
+        self.assertEqual(resultado.registros, [])
+        self.assertIn("Print to PDF", conferir_totais(resultado)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

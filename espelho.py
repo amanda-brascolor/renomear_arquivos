@@ -309,10 +309,16 @@ def interpretar_paginas(arquivo: str, paginas: list[tuple[int, list[list[Trecho]
     return resultado
 
 
+SEM_TEXTO_DIGITAL = ("SEM_TEXTO: o PDF nao tem texto (as letras foram desenhadas como imagem, "
+                     "ex.: Microsoft Print to PDF). Salve o relatorio do ERP como PDF com texto.")
+
+
 def ler_espelho(caminho: Path) -> ResultadoEspelho:
     caminho = Path(caminho)
     try:
         with pdfplumber.open(caminho) as pdf:
+            if not any(p.chars for p in pdf.pages):
+                return ResultadoEspelho(arquivo=str(caminho), erro=SEM_TEXTO_DIGITAL)
             paginas = [(i, linhas_da_pagina(p)) for i, p in enumerate(pdf.pages, start=1)]
     except Exception as exc:  # PDF corrompido ou ilegivel: registra e segue
         return ResultadoEspelho(arquivo=str(caminho), erro=f"{type(exc).__name__}: {exc}")
