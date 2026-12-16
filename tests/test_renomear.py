@@ -29,6 +29,10 @@ class NomeFinalTests(unittest.TestCase):
         nome = nome_final([titulo(5, "222", "Beta"), titulo(3, "111", "Alfa"), titulo(4)], False)
         self.assertEqual(nome, "03-05 111 Alfa.pdf")
 
+    def test_comprovante_de_varios_titulos_lista_cada_contador(self):
+        nome = nome_final([titulo(9, "999"), titulo(1, "111", "Alfa"), titulo(2), titulo(5)], True)
+        self.assertEqual(nome, "01, 02, 05, 09 COMP. 111 Alfa.pdf")
+
     def test_nf_com_barra_e_caracteres_proibidos(self):
         self.assertEqual(nome_final([titulo(12, "123/1", 'Empresa A/B: "X"')], False), "12 1231 Empresa A B X.pdf")
 
@@ -102,8 +106,11 @@ class ComparacaoComNomeManualTests(unittest.TestCase):
         return Plano("D1", f"DIA 01/{original}", "DIA 01", "", "ASSOCIADO", f"DIA 01/{destino}", acao, "")
 
     def test_prefixo_do_nome(self):
-        self.assertEqual(titulos_do_nome("07 COMP. 123 Alfa.pdf"), (7, 7))
-        self.assertEqual(titulos_do_nome("03 - 05 123 Alfa.pdf"), (3, 5))
+        self.assertEqual(titulos_do_nome("07 COMP. 123 Alfa.pdf"), {7})
+        self.assertEqual(titulos_do_nome("03 - 05 123 Alfa.pdf"), {3, 4, 5})
+        self.assertEqual(titulos_do_nome("01, 02, 05 COMP. 123 Alfa.pdf"), {1, 2, 5})
+        self.assertEqual(titulos_do_nome("08 e 09 Alfa.pdf"), {8, 9})
+        self.assertEqual(titulos_do_nome("01-03 COMP. 1"), titulos_do_nome("01, 02, 03 COMP. 1"))
         self.assertIsNone(titulos_do_nome("0001234567 Alfa.pdf"))
         self.assertIsNone(titulos_do_nome("boleto.pdf"))
 

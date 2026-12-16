@@ -6,6 +6,8 @@ fornecedor. O valor e o codigo de barras nao entram no nome.
     cobranca      "07 0001376953 Fornecedor Exemplo.pdf"
     comprovante   "07 COMP. 0001376953 Fornecedor Exemplo.pdf"
     varios titulos "03-05 0000001234 Transportadora Exemplo.pdf" (dados do primeiro titulo)
+    comprovante de varios titulos
+                  "01, 02, 03 COMP. 0000001234 Transportadora Exemplo.pdf" (cada contador; area, 16/12/2026)
 
 Documento que a associacao nao decidiu (revisao, sem _ESPELHO, sem texto) vai para a
 subpasta _REVISAO do lote com o nome original. Os originais nunca sao alterados: o
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import re
 import shutil
 from dataclasses import dataclass
@@ -47,7 +50,12 @@ def nome_final(titulos: list[dict[str, str]], comprovante: bool) -> str:
     """Nome do arquivo (com .pdf) para os titulos associados, em ordem de contador."""
     titulos = sorted(titulos, key=lambda t: int(t["contador"]))
     primeiro, ultimo = int(titulos[0]["contador"]), int(titulos[-1]["contador"])
-    prefixo = f"{primeiro:02d}" if primeiro == ultimo else f"{primeiro:02d}-{ultimo:02d}"
+    if primeiro == ultimo:
+        prefixo = f"{primeiro:02d}"
+    elif comprovante:   # um pagamento para varios registros: lista cada contador
+        prefixo = ", ".join(f"{int(t['contador']):02d}" for t in titulos)
+    else:
+        prefixo = f"{primeiro:02d}-{ultimo:02d}"
     partes = [prefixo, "COMP." if comprovante else "",
               limpar(titulos[0].get("nro_nf", "").replace("/", "")), cortar_fornecedor(titulos[0].get("fornecedor", ""))]
     return " ".join(p for p in partes if p) + ".pdf"
@@ -99,9 +107,18 @@ def planejar(associacao_csv: Path, classificacao: Path, espelho_csv: Path) -> li
     return planos
 
 
+def caminho_longo(pasta: Path) -> Path:
+    """Caminho absoluto; no Windows, com prefixo \\\\?\\ para aceitar mais de 260 caracteres."""
+    pasta = pasta.resolve()
+    if os.name == "nt" and not str(pasta).startswith("\\\\?\\"):
+        pasta = Path("\\\\?\\" + str(pasta))
+    return pasta
+
+
 def copiar(planos: list[Plano], origem: Path, saida: Path) -> int:
     """Copia cada original para o destino planejado. Nunca sobrescreve nem altera o original."""
     copiados = 0
+    origem, saida = caminho_longo(origem), caminho_longo(saida)
     for p in planos:
         de, para = origem / p.caminho_relativo, saida / p.destino
         if not de.is_file() or para.exists():
@@ -112,17 +129,21 @@ def copiar(planos: list[Plano], origem: Path, saida: Path) -> int:
     return copiados
 
 
-RE_PREFIXO = re.compile(r"^\s*(\d{1,3})(?:\s*(?:-|e|E)\s*(\d{1,3}))?\b")
+RE_PREFIXO = re.compile(r"^\s*\d{1,3}(?:\s*(?:-|,|e|E)\s*\d{1,3})*\b")
 RE_COMP = re.compile(r"\bCOMP\b", re.IGNORECASE)
 
 
-def titulos_do_nome(nome: str) -> tuple[int, int] | None:
-    """Contadores (primeiro, ultimo) do prefixo de um nome no padrao; None se nao houver."""
+def titulos_do_nome(nome: str) -> frozenset[int] | None:
+    """Contadores do prefixo de um nome ("07", "03-05", "01, 02, 03", "08 e 09"); None se nao houver."""
     m = RE_PREFIXO.match(nome)
     if not m:
         return None
-    primeiro = int(m.group(1))
-    return primeiro, int(m.group(2)) if m.group(2) else primeiro
+    contadores: set[int] = set()
+    for parte in re.split(r"\s*(?:,|e|E)\s*", m.group(0).strip()):
+        inicio, _, fim = parte.partition("-")
+        inicio = int(inicio)
+        contadores.update(range(inicio, int(fim) + 1) if fim.strip() else [inicio])
+    return frozenset(contadores)
 
 
 def comparar_com_manual(planos: list[Plano]) -> dict[str, int]:

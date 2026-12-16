@@ -21,6 +21,7 @@ Um comando processa a pasta do mes inteira (subpastas de cada dia, cada uma com 
 07 0001376953 Fornecedor Exemplo.pdf          cobranca (boleto, nota fiscal, fatura, recibo...)
 07 COMP. 0001376953 Fornecedor Exemplo.pdf    comprovante de pagamento
 03-05 0000001234 Transportadora Exemplo.pdf   um documento para varios titulos
+01, 02, 05 COMP. 0000001234 Transportadora Exemplo.pdf   um comprovante para varios titulos (cada contador)
 ```
 
 O nome do fornecedor e cortado em 30 caracteres, numa fronteira de palavra. Nomes repetidos no mesmo dia ganham ` (2)`, ` (3)`...
