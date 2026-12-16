@@ -396,6 +396,26 @@ class IrmaosSoPelaNfTests(unittest.TestCase):
         self.assertEqual((a.status, a.contador), (ASSOCIADO, 2))
 
 
+class NfRotuladaTests(unittest.TestCase):
+    """NF de poucos digitos so conta quando o documento a escreve com rotulo ("NF 07")."""
+
+    def setUp(self):
+        self.lote = [reg(1, "2.500,00", nf="000061997", fornecedor="Alfa Transportes"),
+                     reg(2, "2.500,00", nf="000000007", fornecedor="Beta Representacoes")]
+
+    def test_nf_curta_rotulada_desempata(self):
+        a = associar(extrair_evidencias("Nome: BR REPRESENTACAO LTDA Valor: R$ 2.500,00 Descricao: NF 07"), self.lote)
+        self.assertEqual((a.status, a.contador), (ASSOCIADO, 2))
+
+    def test_numero_curto_sem_rotulo_nao_desempata(self):
+        a = associar(extrair_evidencias("Agencia 07 Valor: R$ 2.500,00"), self.lote)
+        self.assertEqual(a.status, REVISAO_EMPATE)
+
+    def test_nf_curta_sozinha_nao_associa_sem_valor(self):
+        a = associar(extrair_evidencias("Descricao: NF 07"), self.lote)
+        self.assertEqual(a.status, REVISAO_SEM_VALOR)
+
+
 class ChaveVenceValorTests(unittest.TestCase):
     def test_chave_de_acesso_vence_titulo_ligado_so_pelo_valor(self):
         regs = [reg(1, "95,00", fornecedor="Transportes Zeta"), reg(2, "1.009,00", nf="1376953", fornecedor="Alfa")]

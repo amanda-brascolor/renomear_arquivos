@@ -91,7 +91,7 @@ BASE_DIR = Path(__file__).resolve().parent
 INVENTARIO_PADRAO = BASE_DIR / "diagnostico_inventario_documental_ampliado.csv"
 CLASSIFICACAO_PADRAO = BASE_DIR / "diagnostico_classificacao_documental.csv"
 ARQUIVO_CSV = BASE_DIR / "diagnostico_associacao.csv"
-VERSAO_REGRAS = "2026-12-15.7"
+VERSAO_REGRAS = "2026-12-16.1"
 
 ASSOCIADO = "ASSOCIADO"
 ASSOCIADO_FAIXA = "ASSOCIADO_FAIXA"
@@ -150,6 +150,7 @@ class EvidenciasDocumento:
     codigos: frozenset[str] = frozenset()  # codigos de barras completos (44 posicoes), para a etapa 2
     nf_chave: frozenset[str] = frozenset()  # numeros de NF de chaves de acesso validas (sem zeros a esquerda)
     valores_tolerantes: frozenset[Decimal] = frozenset()  # leitura tolerante (OCR), so para ultimo recurso
+    nf_rotulada: frozenset[str] = frozenset()  # numeros escritos como "NF 07", "Nota fiscal 7" (sem zeros a esquerda)
 
 
 _TROCA_OCR = str.maketrans({"O": "0", "o": "0", "D": "0", "l": "1", "I": "1", "i": "1", "S": "5", "s": "5", "B": "8"})
@@ -167,6 +168,17 @@ def valores_tolerantes(texto: str) -> frozenset[Decimal]:
     trocado = RE_TOKEN_NUMERICO.sub(
         lambda m: m.group(0).translate(_TROCA_OCR) if sum(c.isdigit() for c in m.group(0)) >= 3 else m.group(0), texto)
     return frozenset(ler(texto) | ler(trocado))
+
+
+# NF escrita com rotulo no documento ("Descricao: NF 07", "Nota fiscal no 1234", "NF-e 55").
+# Vale mesmo com poucos digitos, porque o rotulo diz o que o numero e; como "nf" so desempata
+# titulos que ja batem no valor, um numero curto nao associa nada sozinho.
+RE_NF_ROTULADA = re.compile(
+    r"\b(?:NF-?E?|NFS-?E|N\.\s?F\.|NOTA\s+FISCAL(?:\s+ELETRONICA)?)\s*(?:N[O0º°]?\.?\s*|NUMERO\s*)?[:#-]?\s*(\d{1,9})\b")
+
+
+def numeros_nf_rotulados(texto_sem_acento: str) -> frozenset[str]:
+    return frozenset(n.lstrip("0") or "0" for n in RE_NF_ROTULADA.findall(texto_sem_acento.upper()))
 
 
 def numeros_nf_de_chaves(texto: str) -> frozenset[str]:
@@ -213,13 +225,20 @@ def extrair_evidencias(texto: str, codigos_imagem: list[dict[str, str]] = (),
     return EvidenciasDocumento(frozenset(valores - {None}), frozenset(codigos),
                                frozenset(numeros), sem_acento(texto),
                                soma_por_pagina(paginas) if paginas else None, frozenset(completos),
-                               numeros_nf_de_chaves(texto), valores_tolerantes(texto))
+                               numeros_nf_de_chaves(texto), valores_tolerantes(texto),
+                               numeros_nf_rotulados(sem_acento(texto)))
 
 
 def _numeros_nf(registro: dict[str, str]) -> set[str]:
     """NF normalizada (com parcela) e so o numero antes da barra."""
     base = re.sub(r"\D", "", registro.get("nro_nf", "").split("/")[0]).lstrip("0")
     return {n for n in (registro.get("nro_nf_normalizado", "").lstrip("0"), base) if len(n) >= 3}
+
+
+def _nf_curta(registro: dict[str, str]) -> set[str]:
+    """Numero da NF sem zeros a esquerda, de qualquer tamanho (so comparado com NF rotulada)."""
+    base = re.sub(r"\D", "", registro.get("nro_nf", "").split("/")[0]).lstrip("0")
+    return {base} if base else set()
 
 
 def _palavra_fornecedor(registro: dict[str, str]) -> str:
@@ -239,7 +258,7 @@ def comparar(ev: EvidenciasDocumento, registro: dict[str, str]) -> frozenset[str
             achadas.add("codigo")
         if alvos & ev.valores_texto:
             achadas.add("valor")
-    if _numeros_nf(registro) & ev.numeros:
+    if _numeros_nf(registro) & ev.numeros or _nf_curta(registro) & ev.nf_rotulada:
         achadas.add("nf")
     palavra = _palavra_fornecedor(registro)
     if palavra and re.search(rf"\b{re.escape(palavra)}\b", ev.texto_normalizado):

@@ -523,6 +523,14 @@ Acerto quando o sistema decide (sem o lote `arquivos_pdf` de janeiro): 98,7% em 
 | Erro do sistema confirmado pela área (valor coincidente, sem chave de acesso) | 0 | 3 |
 | Sistema com evidência mais forte que o nome manual (sem resposta) | 12 | 3 |
 
+## 2.16. NF curta escrita com rótulo no comprovante (16/12/2026, adotado)
+
+**O caso.** Um comprovante de transferência de dezembro empatou entre dois títulos de mesmo valor e mesma data, de fornecedores diferentes. O nome do favorecido no banco é a razão social, que não bate com o nome do `_ESPELHO`. O comprovante traz "Descrição: NF 07", e o título certo tem NF `000000007`. Só que a regra só comparava NFs com 3 ou mais dígitos, porque número curto solto no texto coincide com qualquer coisa.
+
+**Regra adotada (`2026-12-16.1`).** A NF de qualquer tamanho conta como evidência "nf" quando o documento a escreve com rótulo: "NF 07", "NF-e 55", "NFS-e 12", "Nota fiscal nº 1234". Como "nf" só desempata títulos que já batem no valor, uma NF curta sozinha não associa nada.
+
+**Resultado:** o comprovante passou de revisão para o título certo. Nenhum outro documento mudou em janeiro, fevereiro, junho e dezembro (DIA 01). Gabarito: janeiro 1001 / 12 / 117, fevereiro 761 / 6 / 91, junho 1067 / 15 / 57.
+
 ## 3. Análise dos erros (janeiro)
 
 - **Pelo menos 6 parecem erros do próprio gabarito manual:**
